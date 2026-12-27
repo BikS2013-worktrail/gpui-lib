@@ -1,0 +1,5 @@
+# Checked 2026-12-25 (after the move to gpui-kit 1.1.0 on the official `gpui` 0.3.0): the official gpui-macros 0.3.0
+# uses `str::trim_prefix` (feature `trim_prefix_suffix`), which the machine's default `stable` (1.98.1) refuses
+# (E0658); gpui-pre-macros 0.3.16, still used by gpui-kit, needed `std::mem::DropGuard` (BUG-075). 1.100.1 has both.
+[toolchain]
+channel = "1.100.1"

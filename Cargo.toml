@@ -1,0 +1,40 @@
+[package]
+name = "gpui-lib"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Controls and pieces of a macOS-looking application drawn with GPUI, shared by the applications of ~/worktrail."
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+# The same exact pins as Trail and Fixer (vetted there, 2026-12-24 and 2026-12-27; see Issues - Pending Items.md,
+# "Dependency vetting log"): an application and this library must stand on one GPUI.
+gpui-kit = "=1.1.0"
+# Already in the build through GPUI (same version): the window's NSView, for the system's menu.
+raw-window-handle = "0.6.2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6.5"
+objc2-foundation = { version = "0.3.2", features = ["NSString", "NSDictionary", "NSData", "NSGeometry"] }
+block2 = "0.6.2"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSImage", "NSImageRep", "NSBitmapImageRep", "NSGraphicsContext", "NSGraphics", "NSColor", "NSColorSpace", "NSFontDescriptor", "objc2-core-foundation"] }
+
+[features]
+# What a test of an application needs of this library (`testing`): turns on the kit's own test support.
+test-support = ["gpui-kit/test-support"]
+
+[dev-dependencies]
+gpui-kit = { version = "=1.1.0", features = ["test-support"] }
+gpui-lib = { path = ".", features = ["test-support"] }
+
+[[example]]
+name = "gallery"
+
+# GPUI's tree is large: without debug information for it the build folder is a third of the size.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
