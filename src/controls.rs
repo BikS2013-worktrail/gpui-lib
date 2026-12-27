@@ -142,7 +142,7 @@ pub fn line(size: f32) -> f32 {
 
 /// An SF Symbol at its natural size for a point size.
 pub fn sf(name: &'static str, point: f32, color: Hsla) -> AnyElement {
-    symbols::sf(Symbol::new(name, IconName::CircleDashed), point, Weight::Regular, color)
+    symbols::sf(symbols::named(name), point, Weight::Regular, color)
 }
 
 /// A path cut in its middle when it is longer than `most` characters (`.truncationMode(.middle)`).
@@ -262,7 +262,7 @@ pub fn link(id: impl Into<ElementId>, label: impl Into<SharedString>, size: f32,
 pub fn icon_button(id: impl Into<ElementId>, name: &'static str, said: impl Into<SharedString>, on: bool, ink: &Ink) -> crate::Seen {
     let said: SharedString = said.into();
     let hint = said.clone();
-    div().id(id).test_support().aria_label(said).flex_none().child(symbols::symbol(Symbol::new(name, IconName::CircleDashed), 16., if on { ink.secondary } else { ink.tertiary })).tooltip(move |window, cx| crate::hint::build(hint.clone(), window, cx))
+    div().id(id).test_support().aria_label(said).flex_none().child(symbols::symbol(symbols::named(name), 16., if on { ink.secondary } else { ink.tertiary })).tooltip(move |window, cx| crate::hint::build(hint.clone(), window, cx))
 }
 
 /// A small push button (`.controlSize(.small)`): 20 points high, 11-point words.
@@ -390,7 +390,7 @@ pub fn page_tab(id: impl Into<ElementId>, name: impl Into<SharedString>, symbol:
         .items_center()
         .rounded(px(8.))
         .when(selected, |tab| tab.bg(if ink.dark { rgb(0x2E2E2E) } else if quiet { rgb(0xF0F0F0) } else { rgb(0xFAFAFA) }).border(px(0.5)).border_color(if ink.dark { rgb(0x444444) } else if quiet { rgb(0xD9D9D9) } else { rgb(0xD4D4D4) }).shadow(vec![BoxShadow { color: black().opacity(0.06), offset: point(px(0.), px(2.)), blur_radius: px(4.), spread_radius: px(0.), inset: false }]))
-        .child(div().pt(px(1.5)).child(symbols::symbol(Symbol::new(symbol, IconName::CircleDashed), 26., if selected && quiet { rgb(0x787878).into() } else if selected { ink.accent } else { idle_icon })))
+        .child(div().pt(px(1.5)).child(symbols::symbol(symbols::named(symbol), 26., if selected && quiet { rgb(0x787878).into() } else if selected { ink.accent } else { idle_icon })))
         .child(text(11.).pt(px(1.5)).whitespace_nowrap().text_color(if selected && quiet { rgb(0x6C6C6C).into() } else if selected { ink.accent } else if quiet { rgb(0xBEBEBE).into() } else { idle_label }).child(name))
 }
 
@@ -411,7 +411,7 @@ pub fn group(rows: Vec<AnyElement>, ink: &Ink) -> Div {
 
 /// A label: a symbol and words (`Label(_, systemImage:)`).
 pub fn label(name: &'static str, words: impl Into<SharedString>, size: f32, color: Hsla) -> Div {
-    h_flex().items_start().gap(px(6.)).text_color(color).child(div().pt(px(1.)).child(symbols::symbol(Symbol::new(name, IconName::CircleDashed), size + 2., color))).child(text(size).flex_1().min_w_0().child(words.into()))
+    h_flex().items_start().gap(px(6.)).text_color(color).child(div().pt(px(1.)).child(symbols::symbol(symbols::named(name), size + 2., color))).child(text(size).flex_1().min_w_0().child(words.into()))
 }
 
 /// The box of a list in a sheet (`List` clipped to rounded corners of 8): `height` high, its rows scroll.
@@ -803,7 +803,7 @@ pub enum Face {
 /// The size of a push button (`push_button`) with this symbol and with words `words` points wide; one of the two may
 /// be missing.
 pub fn push_size(symbol: Option<&'static str>, words: Option<f32>, small: bool) -> Size<Pixels> {
-    let icon = symbol.map(|name| symbols::size_of(Symbol::new(name, IconName::CircleDashed), if small { SUBHEADLINE } else { BODY }, Weight::Regular).0);
+    let icon = symbol.map(|name| symbols::size_of(symbols::named(name), if small { SUBHEADLINE } else { BODY }, Weight::Regular).0);
     let gap = if icon.is_some() && words.is_some() { if small { 3. } else { 5. } } else { 0. };
     let padding = if small { 10. } else { 12. };
     size(px(icon.unwrap_or(0.) + gap + words.unwrap_or(0.) + 2. * padding), px(if small { 20. } else { 24. }))

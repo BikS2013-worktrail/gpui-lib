@@ -2,10 +2,16 @@
 
 ## Pending
 
-- **`kept` and `appkit` exist on macOS only** (2026-12-27). The plan to give `kept` a second body for other systems is
-  `docs/plans/plan-002-kept-without-macos.md`; nothing of it is done. The user's answers of 2026-12-27 are in it:
-  Windows first (in Parallels), the application is untype (`untype-w2`), Inter, Lucide's symbols. It starts after the
-  work on `kept` in the other session is committed.
+- **Symbols by name off macOS** (2026-12-27, for untype-w2): `controls` and `form` drew a dashed circle for every
+  symbol given by its SF Symbols name where the system has none. They now ask `symbols::named`, which uses the table an
+  application gives once with `symbols::stand_ins_by_name`; without a table nothing changes. Trail and Fixer give
+  none yet. 20 tests (the 19 and `a_symbol_by_name_takes_the_applications_icon`) pass on the Mac and on Windows.
+
+- **The library on Windows** (2026-12-27): `kept` builds and the 19 tests pass on Windows 11 for ARM; the state, what
+  a menu lacks there and what was not tried (no click, no key, dark) are in
+  `docs/plans/plan-002-kept-without-macos.md`, "State". Waiting for the user: whether a menu on Windows stays
+  Windows' own or is drawn in the look of macOS. Not done: Inter and the colours off macOS, the probes of the fields,
+  the title bar.
 
 - **Fixer's screens were not looked at with `kit` in macOS 26's look** (2026-12-27; the user's decision that this look is
   the base). `kit` keeps its names and is drawn with `form`'s and `sheet`'s measurements, so every screen of Fixer that

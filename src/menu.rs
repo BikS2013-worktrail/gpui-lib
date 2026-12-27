@@ -29,8 +29,28 @@ pub fn show(entries: Vec<Entry>, at: Point<Pixels>, over: Option<usize>, size: O
     mac::show(entries, at, over, size, window, cx);
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = (at, over, size, window, cx);
+        // The kit's menu: the system's own on Windows, drawn in the window elsewhere. It has a line's words, its
+        // check and whether it can be chosen; not the symbol, the second line, the hint, the small size, nor the
+        // line in use over the button (the menu opens at the point, that line checked).
+        let _ = (over, size);
+        other(entries).show(at, window, cx);
     }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn other(entries: Vec<Entry>) -> gpui_kit::component::native_menu::NativeMenu {
+    gpui_kit::actions!(gpui_lib_menu, [Heading]);
+    let mut menu = gpui_kit::component::native_menu::NativeMenu::new();
+    for entry in entries {
+        menu = match entry {
+            Entry::Separator => menu.separator(),
+            Entry::Header(words) => menu.menu_with_disabled(words, true, Box::new(Heading)),
+            Entry::Sub { label, entries } => menu.submenu(label, other(entries)),
+            Entry::Item { label, action, disabled: true, .. } => menu.menu_with_disabled(label, true, action),
+            Entry::Item { label, action, checked, .. } => menu.menu_with_check(label, checked, action),
+        };
+    }
+    menu
 }
 
 /// Set by an application whose right-click menus are the system's context menu, opened by the click itself.

@@ -13,17 +13,16 @@
 //! task, so GPUI is not borrowed while the menu is open, and runs the chosen item's callback after
 //! the menu closed. While a menu is open GPUI tasks and timers wait (as SwiftUI's do).
 
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gpui_kit::{App, Bounds, Pixels, Point, Window};
-use objc2::rc::Retained;
-use objc2::runtime::{AnyObject, NSObject};
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use objc2_app_kit::{NSControlStateValueOn, NSImage, NSMenu, NSMenuItem, NSPopUpButtonCell};
-use objc2_foundation::{NSPoint, NSString};
 
-use crate::appkit::{ns_view, view_rect};
+#[cfg(target_os = "macos")]
+pub use mac::{open_menu, show_menu};
+#[cfg(not(target_os = "macos"))]
+pub use other::show_menu;
+#[cfg(not(target_os = "macos"))]
+pub(super) use other::hear;
 
 type Callback = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -129,119 +128,210 @@ pub enum MenuAnchor {
     PullDown { bounds: Bounds<Pixels> },
 }
 
-struct TargetIvars {
-    selected: Cell<isize>,
-}
+#[cfg(target_os = "macos")]
+mod mac {
+    use std::cell::{Cell, RefCell};
 
-define_class!(
-    #[unsafe(super(NSObject))]
-    #[thread_kind = MainThreadOnly]
-    #[name = "GpuiLibKeptMenuTarget"]
-    #[ivars = TargetIvars]
-    struct MenuTarget;
+    use gpui_kit::{App, Bounds, Window};
+    use objc2::rc::Retained;
+    use objc2::runtime::{AnyObject, NSObject};
+    use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
+    use objc2_app_kit::{NSControlStateValueOn, NSImage, NSMenu, NSMenuItem, NSPopUpButtonCell};
+    use objc2_foundation::{NSPoint, NSString};
 
-    impl MenuTarget {
-        #[unsafe(method(menuItemChosen:))]
-        fn menu_item_chosen(&self, sender: &NSMenuItem) {
-            self.ivars().selected.set(sender.tag());
-        }
+    use super::{Callback, Kind, Menu, MenuAnchor};
+    use crate::appkit::{ns_view, view_rect};
+
+    struct TargetIvars {
+        selected: Cell<isize>,
     }
-);
 
-thread_local! {
-    static OPEN_MENU: RefCell<Option<Retained<NSMenu>>> = const { RefCell::new(None) };
-}
+    define_class!(
+        #[unsafe(super(NSObject))]
+        #[thread_kind = MainThreadOnly]
+        #[name = "GpuiLibKeptMenuTarget"]
+        #[ivars = TargetIvars]
+        struct MenuTarget;
 
-/// The menu that is being tracked now, if any: for probes and tests (`cancelTracking`,
-/// `performActionForItemAtIndex`), from [`crate::appkit::after_delay_in_common_modes`].
-pub fn open_menu() -> Option<Retained<NSMenu>> {
-    OPEN_MENU.with(|open| open.borrow().clone())
-}
-
-fn build(menu: &Menu, target: &MenuTarget, callbacks: &mut Vec<Option<Callback>>, mtm: MainThreadMarker) -> Retained<NSMenu> {
-    let ns_menu = NSMenu::new(mtm);
-    // The items say themselves whether they are enabled.
-    ns_menu.setAutoenablesItems(false);
-    for item in &menu.items {
-        match &item.0 {
-            Kind::Separator => ns_menu.addItem(&NSMenuItem::separatorItem(mtm)),
-            Kind::Header(title) => ns_menu.addItem(&NSMenuItem::sectionHeaderWithTitle(&NSString::from_str(title), mtm)),
-            Kind::Submenu { title, menu } => {
-                let ns_item = NSMenuItem::new(mtm);
-                ns_item.setTitle(&NSString::from_str(title));
-                ns_item.setSubmenu(Some(&build(menu, target, callbacks, mtm)));
-                ns_menu.addItem(&ns_item);
-            }
-            Kind::Action { title, enabled, checked, symbol, help, on_select } => {
-                let ns_item = NSMenuItem::new(mtm);
-                ns_item.setTitle(&NSString::from_str(title));
-                ns_item.setEnabled(*enabled);
-                if *checked {
-                    ns_item.setState(NSControlStateValueOn);
-                }
-                if let Some(name) = symbol {
-                    let image = NSImage::imageWithSystemSymbolName_accessibilityDescription(&NSString::from_str(name), None);
-                    ns_item.setImage(image.as_deref());
-                }
-                if let Some(help) = help {
-                    ns_item.setToolTip(Some(&NSString::from_str(help)));
-                }
-                ns_item.setTag(callbacks.len() as isize);
-                callbacks.push(on_select.clone());
-                unsafe {
-                    ns_item.setTarget(Some(target as &AnyObject));
-                    ns_item.setAction(Some(sel!(menuItemChosen:)));
-                }
-                ns_menu.addItem(&ns_item);
+        impl MenuTarget {
+            #[unsafe(method(menuItemChosen:))]
+            fn menu_item_chosen(&self, sender: &NSMenuItem) {
+                self.ivars().selected.set(sender.tag());
             }
         }
+    );
+
+    thread_local! {
+        static OPEN_MENU: RefCell<Option<Retained<NSMenu>>> = const { RefCell::new(None) };
     }
-    ns_menu
-}
 
-/// Opens `menu` at `anchor` in `window` and, after it closed, runs the chosen item's callback.
-pub fn show_menu(menu: Menu, anchor: MenuAnchor, window: &mut Window, cx: &mut App) {
-    let Some(view) = ns_view(window) else { return };
-    let handle = window.window_handle();
-    cx.spawn(async move |cx| {
-        let Some(mtm) = MainThreadMarker::new() else { return };
-        let target = MenuTarget::alloc(mtm).set_ivars(TargetIvars { selected: Cell::new(-1) });
-        let target: Retained<MenuTarget> = unsafe { msg_send![super(target), init] };
-        let mut callbacks = Vec::new();
-        let ns_menu = build(&menu, &target, &mut callbacks, mtm);
-        OPEN_MENU.with(|open| *open.borrow_mut() = Some(ns_menu.clone()));
-        match anchor {
-            MenuAnchor::Context(position) => {
-                let rect = view_rect(&view, Bounds::new(position, gpui_kit::size(gpui_kit::px(0.0), gpui_kit::px(0.0))));
-                ns_menu.popUpMenuPositioningItem_atLocation_inView(None, NSPoint::new(rect.origin.x, rect.origin.y), Some(&view));
-            }
-            MenuAnchor::PopUp { bounds, selected } => {
-                let cell = NSPopUpButtonCell::initTextCell_pullsDown(NSPopUpButtonCell::alloc(mtm), &NSString::new(), false);
-                cell.setMenu(Some(&ns_menu));
-                cell.selectItemAtIndex(selected as isize);
-                cell.performClickWithFrame_inView(view_rect(&view, bounds), &view);
-            }
-            MenuAnchor::PullDown { bounds } => {
-                // A pull-down shows its first item as the button's title and leaves it out of the menu.
-                let title = NSMenuItem::new(mtm);
-                ns_menu.insertItem_atIndex(&title, 0);
-                let cell = NSPopUpButtonCell::initTextCell_pullsDown(NSPopUpButtonCell::alloc(mtm), &NSString::new(), true);
-                cell.setMenu(Some(&ns_menu));
-                cell.performClickWithFrame_inView(view_rect(&view, bounds), &view);
+    /// The menu that is being tracked now, if any: for probes and tests (`cancelTracking`,
+    /// `performActionForItemAtIndex`), from [`crate::appkit::after_delay_in_common_modes`].
+    pub fn open_menu() -> Option<Retained<NSMenu>> {
+        OPEN_MENU.with(|open| open.borrow().clone())
+    }
+
+    fn build(menu: &Menu, target: &MenuTarget, callbacks: &mut Vec<Option<Callback>>, mtm: MainThreadMarker) -> Retained<NSMenu> {
+        let ns_menu = NSMenu::new(mtm);
+        // The items say themselves whether they are enabled.
+        ns_menu.setAutoenablesItems(false);
+        for item in &menu.items {
+            match &item.0 {
+                Kind::Separator => ns_menu.addItem(&NSMenuItem::separatorItem(mtm)),
+                Kind::Header(title) => ns_menu.addItem(&NSMenuItem::sectionHeaderWithTitle(&NSString::from_str(title), mtm)),
+                Kind::Submenu { title, menu } => {
+                    let ns_item = NSMenuItem::new(mtm);
+                    ns_item.setTitle(&NSString::from_str(title));
+                    ns_item.setSubmenu(Some(&build(menu, target, callbacks, mtm)));
+                    ns_menu.addItem(&ns_item);
+                }
+                Kind::Action { title, enabled, checked, symbol, help, on_select } => {
+                    let ns_item = NSMenuItem::new(mtm);
+                    ns_item.setTitle(&NSString::from_str(title));
+                    ns_item.setEnabled(*enabled);
+                    if *checked {
+                        ns_item.setState(NSControlStateValueOn);
+                    }
+                    if let Some(name) = symbol {
+                        let image = NSImage::imageWithSystemSymbolName_accessibilityDescription(&NSString::from_str(name), None);
+                        ns_item.setImage(image.as_deref());
+                    }
+                    if let Some(help) = help {
+                        ns_item.setToolTip(Some(&NSString::from_str(help)));
+                    }
+                    ns_item.setTag(callbacks.len() as isize);
+                    callbacks.push(on_select.clone());
+                    unsafe {
+                        ns_item.setTarget(Some(target as &AnyObject));
+                        ns_item.setAction(Some(sel!(menuItemChosen:)));
+                    }
+                    ns_menu.addItem(&ns_item);
+                }
             }
         }
-        OPEN_MENU.with(|open| *open.borrow_mut() = None);
-        let chosen = target.ivars().selected.get();
-        let callback = (chosen >= 0).then(|| callbacks.get(chosen as usize).cloned().flatten()).flatten();
-        let _ = cx.update(|cx| {
-            handle.update(cx, |_, window, cx| {
+        ns_menu
+    }
+
+    /// Opens `menu` at `anchor` in `window` and, after it closed, runs the chosen item's callback.
+    pub fn show_menu(menu: Menu, anchor: MenuAnchor, window: &mut Window, cx: &mut App) {
+        let Some(view) = ns_view(window) else { return };
+        let handle = window.window_handle();
+        cx.spawn(async move |cx| {
+            let Some(mtm) = MainThreadMarker::new() else { return };
+            let target = MenuTarget::alloc(mtm).set_ivars(TargetIvars { selected: Cell::new(-1) });
+            let target: Retained<MenuTarget> = unsafe { msg_send![super(target), init] };
+            let mut callbacks = Vec::new();
+            let ns_menu = build(&menu, &target, &mut callbacks, mtm);
+            OPEN_MENU.with(|open| *open.borrow_mut() = Some(ns_menu.clone()));
+            match anchor {
+                MenuAnchor::Context(position) => {
+                    let rect = view_rect(&view, Bounds::new(position, gpui_kit::size(gpui_kit::px(0.0), gpui_kit::px(0.0))));
+                    ns_menu.popUpMenuPositioningItem_atLocation_inView(None, NSPoint::new(rect.origin.x, rect.origin.y), Some(&view));
+                }
+                MenuAnchor::PopUp { bounds, selected } => {
+                    let cell = NSPopUpButtonCell::initTextCell_pullsDown(NSPopUpButtonCell::alloc(mtm), &NSString::new(), false);
+                    cell.setMenu(Some(&ns_menu));
+                    cell.selectItemAtIndex(selected as isize);
+                    cell.performClickWithFrame_inView(view_rect(&view, bounds), &view);
+                }
+                MenuAnchor::PullDown { bounds } => {
+                    // A pull-down shows its first item as the button's title and leaves it out of the menu.
+                    let title = NSMenuItem::new(mtm);
+                    ns_menu.insertItem_atIndex(&title, 0);
+                    let cell = NSPopUpButtonCell::initTextCell_pullsDown(NSPopUpButtonCell::alloc(mtm), &NSString::new(), true);
+                    cell.setMenu(Some(&ns_menu));
+                    cell.performClickWithFrame_inView(view_rect(&view, bounds), &view);
+                }
+            }
+            OPEN_MENU.with(|open| *open.borrow_mut() = None);
+            let chosen = target.ivars().selected.get();
+            let callback = (chosen >= 0).then(|| callbacks.get(chosen as usize).cloned().flatten()).flatten();
+            let _ = cx.update(|cx| {
+                handle.update(cx, |_, window, cx| {
+                    if let Some(callback) = callback {
+                        callback(window, cx);
+                    }
+                    // The window did not paint while AppKit tracked the menu.
+                    window.refresh();
+                })
+            });
+        })
+        .detach();
+    }
+}
+
+/// Off macOS the menu is the system's own too, where the kit has one (Windows: a Win32 pop-up menu; elsewhere the
+/// kit draws it in the window). The kit's menu sends an action of GPUI, so each line that runs something is given a
+/// number, and the number is heard once for the whole application ([`hear`], from `kept::init`).
+///
+/// What the system's menu of macOS has and this one lacks: a pop-up's line in use does not open over the face (the
+/// menu opens under it, the line checked), a line has no symbol, no tool tip, and a section's heading is a line that
+/// cannot be chosen. A line that is checked and disabled is shown disabled only.
+#[cfg(not(target_os = "macos"))]
+mod other {
+    use std::cell::RefCell;
+
+    use gpui_kit::component::native_menu::NativeMenu;
+    use gpui_kit::{Action, AnyWindowHandle, App, Window, point};
+
+    use super::{Callback, Kind, Menu, MenuAnchor};
+
+    /// The line of the open menu that was chosen: its place among the lines that run something.
+    #[derive(Clone, PartialEq, Debug, Action)]
+    #[action(namespace = gpui_lib_kept_menu, no_json)]
+    pub struct Chosen(pub usize);
+
+    thread_local! {
+        /// The window of the menu last shown and what each of its lines runs.
+        static LINES: RefCell<Option<(AnyWindowHandle, Vec<Option<Callback>>)>> = const { RefCell::new(None) };
+    }
+
+    /// Hears the line chosen in a menu, for every window. Once, at start.
+    pub fn hear(cx: &mut App) {
+        cx.on_action(|chosen: &Chosen, cx| {
+            let Some((window, lines)) = LINES.with(|lines| lines.borrow_mut().take()) else { return };
+            let callback = lines.get(chosen.0).cloned().flatten();
+            // An error: the window is gone, and nobody is left to tell.
+            let _ = window.update(cx, |_, window, cx| {
                 if let Some(callback) = callback {
                     callback(window, cx);
                 }
-                // The window did not paint while AppKit tracked the menu.
                 window.refresh();
-            })
+            });
         });
-    })
-    .detach();
+    }
+
+    fn build(menu: &Menu, selected: Option<usize>, callbacks: &mut Vec<Option<Callback>>) -> NativeMenu {
+        let mut native = NativeMenu::new();
+        for (at, item) in menu.items.iter().enumerate() {
+            native = match &item.0 {
+                Kind::Separator => native.separator(),
+                Kind::Header(title) => native.menu_with_disabled(title.clone(), true, Box::new(Chosen(usize::MAX))),
+                Kind::Submenu { title, menu } => native.submenu(title.clone(), build(menu, None, callbacks)),
+                Kind::Action { title, enabled, checked, on_select, .. } => {
+                    let action = Box::new(Chosen(callbacks.len()));
+                    callbacks.push(on_select.clone());
+                    if !enabled {
+                        native.menu_with_disabled(title.clone(), true, action)
+                    } else {
+                        native.menu_with_check(title.clone(), *checked || selected == Some(at), action)
+                    }
+                }
+            };
+        }
+        native
+    }
+
+    /// Opens `menu` at `anchor` in `window` and, after it closed, runs the chosen item's callback.
+    pub fn show_menu(menu: Menu, anchor: MenuAnchor, window: &mut Window, cx: &mut App) {
+        let (at, selected) = match anchor {
+            MenuAnchor::Context(position) => (position, None),
+            MenuAnchor::PopUp { bounds, selected } => (point(bounds.left(), bounds.bottom()), Some(selected)),
+            MenuAnchor::PullDown { bounds } => (point(bounds.left(), bounds.bottom()), None),
+        };
+        let mut callbacks = Vec::new();
+        let native = build(&menu, selected, &mut callbacks);
+        LINES.with(|lines| *lines.borrow_mut() = Some((window.window_handle(), callbacks)));
+        native.show(at, window, cx);
+    }
 }

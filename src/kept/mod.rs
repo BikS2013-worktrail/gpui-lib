@@ -25,6 +25,7 @@
 //! | `tip` | the system's tool tip on anything drawn |
 //! | `accessibility` | the field with the keyboard, found by other programs and by a dictation |
 
+#[cfg(target_os = "macos")]
 mod accessibility;
 mod buttons;
 mod fields;
@@ -65,6 +66,8 @@ thread_local!(static INK: Cell<Option<fn(&Window) -> Ink>> = const { Cell::new(N
 pub fn init(ink: fn(&Window) -> Ink, cx: &mut App) {
     INK.set(Some(ink));
     focus::bind_keys(cx);
+    #[cfg(not(target_os = "macos"))]
+    menu::hear(cx);
 }
 
 /// The colours for the controls of this window, as the application gave them to [`init`].

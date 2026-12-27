@@ -82,6 +82,8 @@ impl Render for Gallery {
                             .gap(px(14.))
                             .children([Weight::Regular, Weight::Medium, Weight::Semibold, Weight::Bold].map(|weight| symbols::sf(SYMBOLS[3], 17., weight, label)))
                             .children(SYMBOLS.iter().map(|symbol| symbols::framed(*symbol, 15., Weight::Regular, accent, 24.)))
+                            // By its name alone, as the controls take theirs: the icon is the table's (`main`).
+                            .child(symbols::framed(symbols::named("paperclip"), 15., Weight::Regular, accent, 24.))
                             .children(["pdf", "xlsx", "eml"].iter().filter_map(|kind| symbols::file_icon(kind, 20.)))
                             .child(icons::icon(icons::of_file("a.xlsx"))),
                     )
@@ -120,6 +122,7 @@ impl Render for Gallery {
 }
 
 fn main() {
+    symbols::stand_ins_by_name(|name| (name == "paperclip").then_some(IconName::Paperclip));
     gpui_kit::application().with_assets(icons::AppAssets).run(|cx| {
         gpui_kit::init(cx);
         looks::init(cx);

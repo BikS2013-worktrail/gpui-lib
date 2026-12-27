@@ -21,7 +21,12 @@ use gpui_kit::{
 };
 use crate::controls::{self, Typing};
 
+#[cfg(target_os = "macos")]
 use super::accessibility::make_findable;
+
+/// Off macOS there is nothing to repair: the gap `accessibility` closes is between GPUI and AppKit.
+#[cfg(not(target_os = "macos"))]
+fn make_findable(_: &Window, _: &mut App) {}
 use super::focus::{GROWING_KEY_CONTEXT, InsertLineBreak, focus_next_control, focus_prev_control, register_stop};
 use super::{CONTROL_HEIGHT, Common, control_ink, later};
 
@@ -350,6 +355,7 @@ fn submit(handle: gpui_kit::AnyWindowHandle, state: &Entity<InputState>, on_even
 
 // MARK: Secure keyboard entry
 
+#[cfg(target_os = "macos")]
 #[link(name = "Carbon", kind = "framework")]
 unsafe extern "C" {
     fn EnableSecureEventInput() -> i32;
@@ -364,7 +370,9 @@ struct SecureEntry(Cell<bool>);
 impl SecureEntry {
     fn set(&self, on: bool) {
         if self.0.replace(on) != on {
+            // Secure keyboard entry is the Mac's: elsewhere a password's field has none.
             // SAFETY: two functions without arguments, called on the main thread.
+            #[cfg(target_os = "macos")]
             unsafe {
                 if on { EnableSecureEventInput() } else { DisableSecureEventInput() };
             }
@@ -607,6 +615,7 @@ impl TextEditor {
 
 /// Gives `text` to what has the keyboard, as the input method does (`insertText:replacementRange:`
 /// of the window's `NSTextInputClient`), once GPUI is not in use.
+#[cfg(target_os = "macos")]
 #[doc(hidden)]
 pub fn probe_insert_text(text: &str, window: &Window) {
     input_client(window, text, |client, text| {
@@ -625,6 +634,7 @@ pub fn probe_key(key: &'static str, window: &Window, cx: &mut App) {
 }
 
 /// Gives `text` as the marked text of a composition that goes on (a dead key, an input method).
+#[cfg(target_os = "macos")]
 #[doc(hidden)]
 pub fn probe_mark_text(text: &str, window: &Window) {
     input_client(window, text, |client, text| {
@@ -634,6 +644,7 @@ pub fn probe_mark_text(text: &str, window: &Window) {
     });
 }
 
+#[cfg(target_os = "macos")]
 fn input_client(window: &Window, text: &str, call: impl FnOnce(&objc2_app_kit::NSView, &objc2_foundation::NSString) + 'static) {
     let Some(view) = crate::appkit::ns_view(window) else { return };
     let text = objc2_foundation::NSString::from_str(text);

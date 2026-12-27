@@ -124,3 +124,20 @@ fn a_line_copied_says_the_same() {
     let line = Entry::item("Open", Box::new(Refresh)).checked(true).subtitle("In a new window").help("Opens it");
     assert_eq!(chrome::said(&[line.again()]), chrome::said(&[line]));
 }
+
+/// A symbol given by its name alone gets the icon of the application's table; a dashed circle without a table, and
+/// for a name the table lacks.
+#[test]
+fn a_symbol_by_name_takes_the_applications_icon() {
+    use gpui_lib::symbols;
+    assert_eq!(symbols::named("paperclip"), Symbol::new("paperclip", IconName::CircleDashed));
+    symbols::stand_ins_by_name(|name| match name {
+        "paperclip" => Some(IconName::Paperclip),
+        _ => None,
+    });
+    assert_eq!(symbols::named("paperclip"), Symbol::new("paperclip", IconName::Paperclip));
+    assert_eq!(symbols::named("no.such.symbol"), Symbol::new("no.such.symbol", IconName::CircleDashed));
+    // The table is given once: a second one changes nothing.
+    symbols::stand_ins_by_name(|_| Some(IconName::Trash));
+    assert_eq!(symbols::named("paperclip"), Symbol::new("paperclip", IconName::Paperclip));
+}

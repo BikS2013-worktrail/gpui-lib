@@ -81,3 +81,30 @@ Phases 2 to 5 do not depend on each other and can be done in any order after pha
 - Trail and Fixer on another system: they call macOS themselves (the rendered document's view, the mail engine's
   windows).
 - A change to anything drawn on macOS.
+
+## State on 2026-12-27 (evening)
+
+Done on Windows 11 for ARM (the user's Parallels machine; Rust 1.100.1, Visual Studio Build Tools 17.14):
+
+- **Phase 1**: `kept` is no longer for macOS only; `appkit` and `kept::accessibility` are. `cargo build --examples`
+  and `cargo test` pass there: 19 tests, the same as on the Mac. The examples were also built for Intel
+  (`x86_64-pc-windows-msvc`) before this change; the Intel programs were not run.
+- **Phase 2, in another way than planned**: GPUI 0.3.0 has no anchored popup window on Windows
+  (`WindowKind::AnchoredPopup` answers "not supported" there), so a menu drawn by the library could only be drawn
+  inside the window and be cut off by it. The kit has the system's own menu for Windows (`native_menu`, a Win32 pop-up
+  menu), and both ways to a menu use it off macOS: `crate::menu::show` gives its lines' actions to it, and
+  `kept::menu::show_menu` gives each line a number that is heard once for the application (`kept::init`). So on
+  Windows a menu looks like a menu of Windows, not of macOS. Missing there: the symbol, the second line, the hint and
+  the small size of a line; the line in use over a pop-up's face (the menu opens under the face, that line checked);
+  a line that is both checked and disabled is shown disabled only. `crate::menu` off macOS sends the action to the
+  window without the "home" the Mac's body uses when nothing has the keys.
+- **Phase 3**: `kept::tip::help` off macOS is the library's drawn hint.
+- **Phase 4, in part**: a password's field has no secure keyboard entry off macOS; `make_findable` does nothing there.
+  `probe_insert_text` and `probe_mark_text` exist on macOS only.
+
+Looked at in one picture of the screen (`controls.exe`, light): every control of the window is drawn, the window has
+Windows' own title bar, the words are in Windows' typeface, and symbols that are SF Symbols on the Mac are Lucide's or
+a dashed circle. **Not tried: any click or key** (no menu was opened, no field typed in), dark, the hint.
+
+Open: the menu in the look of macOS (the user's decision: in the window and cut off by it, a window of the library's
+own placed by hand, or Windows' menu as now); phase 5 (Inter, the colours); the probes off macOS; the title bar.

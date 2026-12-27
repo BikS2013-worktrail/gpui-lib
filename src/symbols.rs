@@ -21,6 +21,24 @@ impl Symbol {
     }
 }
 
+/// Which of Lucide's icons stands for a symbol that is given by its SF Symbols name alone, as the controls take
+/// theirs (`controls::push_button`, `controls::label`): the application's own table, given once at start.
+static STAND_INS: std::sync::OnceLock<fn(&str) -> Option<IconName>> = std::sync::OnceLock::new();
+
+/// Gives the application's table of the icons that stand for its symbols where the system has none (off macOS, or
+/// a name macOS does not know). Once, at start; a second call changes nothing. Without it, and for a name the table
+/// lacks, a dashed circle stands for the symbol.
+pub fn stand_ins_by_name(table: fn(&str) -> Option<IconName>) {
+    let _ = STAND_INS.set(table);
+}
+
+/// The symbol with this SF Symbols name and the icon the application's table gives for it
+/// ([`stand_ins_by_name`]); a dashed circle when there is no table or the table lacks the name.
+pub fn named(name: &'static str) -> Symbol {
+    let lucide = STAND_INS.get().and_then(|table| table(name)).unwrap_or(IconName::CircleDashed);
+    Symbol::new(name, lucide)
+}
+
 /// The symbol drawn `size` points high in `color`: the system's on macOS, Lucide's otherwise.
 pub fn symbol(symbol: Symbol, size: f32, color: Hsla) -> AnyElement {
     #[cfg(target_os = "macos")]

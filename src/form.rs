@@ -5,8 +5,7 @@
 //! A page is given no window here, so its controls are drawn as in the key window.
 
 use crate::controls::{self, Ink, Push};
-use crate::symbols::{self, Symbol};
-use gpui_kit::assets::IconName;
+use crate::symbols;
 use gpui_kit::component::input::*;
 use gpui_kit::component::v_flex;
 use gpui_kit::*;
@@ -48,7 +47,7 @@ pub fn look(cx: &App) -> Look {
 
 /// An SF Symbol in a square of `size` points.
 pub fn sf(name: &'static str, size: f32, color: Hsla) -> AnyElement {
-    symbols::symbol(Symbol::new(name, IconName::CircleDashed), size, color)
+    symbols::symbol(symbols::named(name), size, color)
 }
 
 /// A push button; `on` false: disabled.

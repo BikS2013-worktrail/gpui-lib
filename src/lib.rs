@@ -23,7 +23,6 @@ pub mod controls;
 pub mod form;
 pub mod hint;
 pub mod icons;
-#[cfg(target_os = "macos")]
 pub mod kept;
 pub mod kit;
 pub mod looks;
