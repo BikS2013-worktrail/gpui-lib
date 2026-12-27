@@ -1,0 +1,169 @@
+//! A window with the three families of controls side by side, for looking at them: `cargo run --example controls`.
+//! Left: a sheet's controls and an alert as macOS 26 draws them (`sheet`). Middle: a grouped form's (`form`).
+//! Right: the controls and the alert as AppKit drew them before macOS 26 (`kit`). Last: the controls of a given size and
+//! state, in the clear colours (`controls`).
+
+use gpui_kit::base::Root;
+use gpui_kit::component::input::{InputState, TextareaState};
+use gpui_kit::component::{h_flex, v_flex};
+use gpui_kit::*;
+use gpui_lib::{controls, form, icons, kept, kit, looks, sheet};
+
+struct Controls {
+    on: bool,
+    chosen: usize,
+    fields: [Entity<InputState>; 3],
+    typed: Entity<InputState>,
+    secret: Entity<InputState>,
+    lines: Entity<TextareaState>,
+    /// Objects the window keeps (`kept`), with their own tool tip, menu and focus.
+    kept: (kept::SwitchControl, kept::PopUpControl, kept::LabelledButton, kept::TextField),
+    /// Where the scroll bar of the last column was put.
+    at: f32,
+}
+
+impl Render for Controls {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (ink, look) = (sheet::ink(window, cx), form::look(cx));
+        let on = self.on;
+        let flip = || cx.listener(|this: &mut Self, _: &ClickEvent, _, cx| {
+            this.on = !this.on;
+            cx.notify();
+        });
+        let heading = |words: &'static str| sheet::caption(words, ink.secondary);
+        let (bar, parts) = sheet::segmented("s-way", &["One", "Two", "Three"], self.chosen, &ink);
+        let parts = parts.into_iter().enumerate().map(|(at, part)| {
+            part.on_click(cx.listener(move |this, _, _, cx| {
+                this.chosen = at;
+                cx.notify();
+            }))
+        });
+        let of_sheet = v_flex()
+            .w(px(300.))
+            .gap(px(12.))
+            .child(heading("SHEET (macOS 26)"))
+            .child(h_flex().gap(px(8.)).child(sheet::button("s-cancel", "Cancel", sheet::Push::Plain, true, &ink)).child(sheet::button("s-ok", "Save", sheet::Push::Default, true, &ink)).child(sheet::button("s-off", "Off", sheet::Push::Plain, false, &ink)).child(sheet::small_button("s-small", "Small", true, &ink)))
+            .child(h_flex().gap(px(12.)).child(sheet::checkbox("s-check", on, "A check box", true, &ink).on_click(flip())).child(sheet::popup("s-popup", None, "Newest First", &ink)))
+            .child(h_flex().child(bar.children(parts)))
+            .child(h_flex().child(sheet::field(&self.fields[0], "s-field", window, cx, &ink)))
+            .child(sheet::callout("A sentence under a field, in the secondary colour.", &ink))
+            .child(sheet::alert_card("s-alert", "Remove the Document?", Some("It is moved to the trash.".into()), Vec::new(), vec![sheet::answer("s-remove", "Remove", sheet::Answer::Destructive, &ink).into_any_element(), sheet::answer("s-keep", "Cancel", sheet::Answer::Plain, &ink).into_any_element()], &ink));
+        let of_form = v_flex()
+            .w(px(300.))
+            .gap(px(12.))
+            .child(heading("FORM (macOS 26)"))
+            .child(h_flex().gap(px(8.)).child(form::button("f-plain", "Choose…", true, &look)).child(form::default_button("f-ok", "Save", true, &look)).child(form::danger_button("f-danger", "Delete", &look)).child(form::button("f-off", "Off", false, &look)))
+            .child(form::header("A Section", &look))
+            .child(form::group(
+                vec![
+                    h_flex().h(px(36.)).justify_between().child(form::text(form::BODY).child("A switch")).child(form::switch("f-switch", on, "A switch", &look).on_click(flip())).into_any_element(),
+                    h_flex().h(px(36.)).justify_between().child(form::text(form::BODY).child("A check box")).child(form::checkbox("f-check", on, "A check box", &look).on_click(flip())).into_any_element(),
+                    h_flex().h(px(36.)).gap(px(8.)).child(form::text(form::BODY).child("A field")).child(form::field(&self.fields[1], "f-field", window, cx, &look)).into_any_element(),
+                ],
+                &look,
+            ))
+            .child(h_flex().gap(px(10.)).child(form::link("f-link", "A link", form::CALLOUT, &look)).child(form::icon_button("f-icon", "info.circle", "The application's hint", true, &look)))
+            .child(form::label("checkmark.circle", "A label with its symbol", form::CALLOUT, look.green));
+        let of_kit = v_flex()
+            .w(px(300.))
+            .gap(px(12.))
+            .child(heading("KIT (before macOS 26)"))
+            .child(h_flex().gap(px(8.)).child(kit::push_text("k-plain", "Cancel", cx)).child(kit::prominent("k-ok", "Save", kit::accent(cx), true, cx)).child(kit::prominent("k-off", "Off", kit::accent(cx), false, cx)).child(kit::push_small("k-small", "Small", cx)))
+            .child(h_flex().gap(px(12.)).child(kit::switch("k-switch", on, cx).on_click(flip())).child(kit::checkbox("k-check", on, cx).on_click(flip())).child(kit::popup("k-popup", "Newest First", cx)).child(kit::pulldown("k-pull", "Menu", true, cx)))
+            .child(kit::segmented(200., (0..3).map(|at| kit::segment(("k-seg", at), ["One", "Two", "Three"][at], at == self.chosen, cx).on_click(cx.listener(move |this, _, _, cx| {
+                this.chosen = at;
+                cx.notify();
+            }))).collect(), cx))
+            .child(kit::heading("A Section", cx))
+            .child(kit::group(vec![kit::row("A switch", kit::switch("k-row-switch", on, cx)).into_any_element(), kit::row("A field", kit::field(&self.fields[2], cx).w(px(140.))).into_any_element()], cx))
+            .child(h_flex().gap(px(6.)).child(kit::capsule("Category", kit::color::orange().opacity(0.25))).child(kit::spinner()))
+            .child(kit::alert_card("Delete the Email?", Some("It is moved to Deleted Items.".into()), vec![kit::alert_button("k-delete", "Delete", true, false, cx).into_any_element(), kit::alert_button("k-keep", "Cancel", false, false, cx).into_any_element()], cx));
+        let ink = ink.clear();
+        let wide = |words: &str, window: &Window| f32::from(controls::push_size(None, Some(controls::words_width(words, controls::BODY, window)), false).width);
+        let (save, off) = (wide("Save", window), wide("Off", window));
+        let small = f32::from(controls::push_size(Some("trash"), None, true).width);
+        let titles = ["One".into(), "Two".into(), "Three".into()];
+        let (track, parts) = controls::segments("p-seg", &titles, &[50., 50., 60.], Some(self.chosen), true, true, &ink);
+        let parts = parts.into_iter().enumerate().map(|(at, part)| part.on_click(cx.listener(move |this, _, _, cx| {
+            this.chosen = at;
+            cx.notify();
+        }))).collect::<Vec<_>>();
+        let (stepper, up, down) = controls::stepper_of("p-up", "p-down", (true, false), &ink);
+        let page = cx.entity();
+        let bar = controls::scroll_bar("p-bar", 80., 240., self.at, &ink, move |to, _, cx| page.update(cx, |this, cx| {
+            this.at = to;
+            cx.notify();
+        }), window, cx);
+        let turning = controls::turning("p-turning", &ink, window, cx);
+        let typed = controls::typing(&self.typed, controls::Typing::default(), &ink, cx);
+        let secret = controls::typing(&self.secret, controls::Typing { secret: true, ..controls::Typing::default() }, &ink, cx);
+        let lines = controls::typing(&self.lines, controls::Typing { room: controls::editor_room(), ..controls::Typing::default() }, &ink, cx);
+        let flip = || cx.listener(|this: &mut Self, _: &ClickEvent, _, cx| {
+            this.on = !this.on;
+            cx.notify();
+        });
+        let room = || div().w(px(140.)).h(px(controls::HEIGHT));
+        let of_size = v_flex()
+            .w(px(300.))
+            .gap(px(12.))
+            .child(heading("OF A GIVEN SIZE (clear colours)"))
+            .child(h_flex().gap(px(8.))
+                .child(controls::push_button("p-save", None, Some("Save".into()), None, save, false, controls::Face::Default, true, &ink))
+                .child(controls::push_button("p-tint", None, Some("Save".into()), None, save, false, controls::Face::Tint(kit::color::orange()), true, &ink))
+                .child(controls::push_button("p-off", None, Some("Off".into()), None, off, false, controls::Face::Default, false, &ink))
+                .child(controls::push_button("p-trash", Some("trash"), None, Some("Delete".into()), small, true, controls::Face::Plain, true, &ink)))
+            .child(h_flex().gap(px(8.))
+                .child(controls::menu_button("p-menu", "Newest First", controls::Arrows::UpDown, 140., false, true, &ink))
+                .child(controls::menu_button("p-pull", "Menu", controls::Arrows::Down, 80., true, true, &ink)))
+            .child(h_flex().gap(px(12.))
+                .child(controls::switch_of("p-switch", on, None, true, "A switch", &ink).on_click(flip()))
+                .child(controls::switch_of("p-switch-tint", on, Some(kit::color::orange()), true, "A tinted switch", &ink).on_click(flip()))
+                .child(controls::switch_of("p-switch-off", on, None, false, "A switch that is off", &ink))
+                .child(controls::check("p-check", on, true, "A check box", &ink).on_click(flip())))
+            .child(h_flex().gap(px(12.)).child(track.children(parts)).child(stepper.child(up).child(down)))
+            .child(h_flex().gap(px(12.)).child(controls::progress(0.6, 96., &ink)).child(turning))
+            .child(h_flex().gap(px(8.)).child(room().child(controls::field_frame(false, &ink).size_full().px(px(controls::FIELD_ROOM)).child(typed))).child(room().child(controls::field_frame(false, &ink).size_full().px(px(controls::FIELD_ROOM)).child(secret))))
+            .child(div().w(px(288.)).h(px(70.)).child(controls::area_frame(false, &ink).size_full().child(lines)))
+            .child(controls::group_shell(&ink).w(px(288.)).child(div().h(px(36.)).p(px(10.)).child("A box")).child(controls::group_rule(&ink)).child(div().h(px(36.)).p(px(10.)).child("of rows")))
+            .child(h_flex().h(px(80.)).children(bar));
+        self.kept.0.set_tooltip(Some("A kept switch"));
+        let kept_row = h_flex()
+            .gap(px(8.))
+            .child(self.kept.0.element(window, cx))
+            .child(self.kept.1.element(window, cx))
+            .child(self.kept.2.element(kept::ButtonLabel::label("Kept", "tray"), true, window, cx))
+            .child(self.kept.3.element(window, cx));
+        let of_size = of_size.child(kept_row);
+        kept::with_focus_traversal(h_flex()).size_full().items_start().p(px(24.)).gap(px(24.)).bg(look.window).text_color(look.label).child(of_sheet).child(of_form).child(of_kit).child(of_size)
+    }
+}
+
+fn main() {
+    gpui_kit::application().with_assets(icons::AppAssets).run(|cx| {
+        gpui_kit::init(cx);
+        looks::init(cx);
+        kept::init(|window| controls::ink_of(matches!(window.appearance(), WindowAppearance::Dark | WindowAppearance::VibrantDark), window.is_window_active()).clear(), cx);
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(1420.), px(600.)), cx))),
+            titlebar: Some(TitlebarOptions { title: Some("gpui-lib: controls".into()), ..Default::default() }),
+            ..Default::default()
+        };
+        gpui_kit::open_window(options, cx, |window, cx| {
+            let fields = ["In a sheet", "In a form", "Before macOS 26"].map(|words| cx.new(|cx| InputState::new(window, cx).placeholder(words)));
+            let typed = cx.new(|cx| InputState::new(window, cx).placeholder("Name"));
+            let secret = cx.new(|cx| InputState::new(window, cx).masked(true).default_value("hidden"));
+            let lines = cx.new(|cx| TextareaState::new(window, cx).default_value("one\ntwo\nthree\nfour\nfive\nsix"));
+            let font = controls::Typing { size: controls::BODY, line: 16., ..Default::default() };
+            let kept = (
+                kept::switch(true, window, |on, _, _| println!("switch {on}")),
+                kept::pop_up(&["Newest", "Oldest"], Some(0), false, window, |at, _, _| println!("item {at}")),
+                kept::labelled_button(false, window, |_, _| println!("pressed")),
+                kept::text_field(kept::TextFieldStyle::RoundedBorder, "", Some("Kept"), font, window, cx, |event, _, _| println!("{event:?}")),
+            );
+            let view = cx.new(|_| Controls { kept, on: true, chosen: 0, fields, typed, secret, lines, at: 0. });
+            cx.new(|cx| Root::new(view, window, cx))
+        })
+        .detach_and_log_err(cx);
+        cx.activate(true);
+    });
+}

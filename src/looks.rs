@@ -11,6 +11,11 @@ pub const BODY: f32 = 13.;
 /// SwiftUI's `.callout`, monospaced.
 pub const MONO: f32 = 12.;
 
+/// The system font's medium weight. Core Text gives it the weight 0.23, which font-kit reads as 530; asked for 500,
+/// the matching takes the regular font instead (400 is tried before anything above 500), so `FontWeight::MEDIUM`
+/// draws regular text.
+pub const MEDIUM: gpui_kit::FontWeight = gpui_kit::FontWeight(530.);
+
 /// Sets the sizes now and again whenever the theme is made anew (a change of the system's appearance sets the kit's
 /// own sizes back).
 pub fn init(cx: &mut App) {

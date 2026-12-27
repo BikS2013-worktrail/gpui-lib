@@ -1,0 +1,449 @@
+//! The controls of a window as AppKit draws them for a program built against the macOS 14 SDK (the look before
+//! macOS 26's): the bordered button, the prominent one, the switch, the check box, the pop-up button, the segmented
+//! control, the text field's frame, a grouped form's box and rows, a sheet over the window and the alert card.
+//! Measured in pictures of the Swift Fixer; Fixer draws its windows with them. For the look of macOS 26 see `sheet`
+//! and `form`.
+
+use gpui_kit::component::ActiveTheme as _;
+use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
+
+use crate::looks::system;
+use crate::symbols::{Symbol, Weight, sf};
+
+/// An SF Symbol by its name (elsewhere a plain circle stands for it).
+pub fn sym(name: &'static str) -> Symbol {
+    Symbol::new(name, gpui_kit::assets::IconName::Circle)
+}
+
+pub fn accent(cx: &App) -> Hsla {
+    crate::symbols::accent(cx.theme().blue)
+}
+
+/// The system's colours by SwiftUI's names (light appearance values of macOS).
+pub mod color {
+    use gpui_kit::*;
+
+    pub fn red() -> Hsla {
+        rgb(0xff3b30).into()
+    }
+    pub fn orange() -> Hsla {
+        rgb(0xff9500).into()
+    }
+    pub fn green() -> Hsla {
+        rgb(0x28cd41).into()
+    }
+    pub fn teal() -> Hsla {
+        rgb(0x59adc4).into()
+    }
+    pub fn blue() -> Hsla {
+        rgb(0x007aff).into()
+    }
+    pub fn indigo() -> Hsla {
+        rgb(0x5856d6).into()
+    }
+    pub fn purple() -> Hsla {
+        rgb(0xaf52de).into()
+    }
+    pub fn gray() -> Hsla {
+        rgb(0x8e8e93).into()
+    }
+}
+
+/// The soft shadow under a bordered control.
+fn lift() -> Vec<BoxShadow> {
+    vec![BoxShadow { color: black().opacity(0.1), offset: point(px(0.), px(0.5)), blur_radius: px(1.5), spread_radius: px(0.), inset: false }]
+}
+
+/// The title bar's behaviour for a strip of a window that draws its own: drag moves, double-click zooms.
+pub fn drags<E: InteractiveElement>(element: E) -> E {
+    element.on_mouse_down(MouseButton::Left, |event, window, _| {
+        if window.default_prevented() {
+        } else if event.click_count == 2 {
+            window.titlebar_double_click()
+        } else {
+            window.start_window_move()
+        }
+    })
+}
+
+/// A bordered button (`Button`, the default style): white, 22 points high.
+pub fn push(id: impl Into<ElementId>, cx: &App) -> Stateful<Div> {
+    div()
+        .id(id)
+        .h(px(22.))
+        .px(px(8.))
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .gap(px(4.))
+        .rounded(px(5.5))
+        .bg(if cx.theme().is_dark() { white().opacity(0.25) } else { white() })
+        .border(px(0.5))
+        .border_color(black().opacity(0.12))
+        .shadow(lift())
+        .text_size(px(13.))
+        .text_color(system::label(cx))
+        .active(|style| style.bg(black().opacity(0.08)))
+}
+
+/// A bordered button with its words.
+pub fn push_text(id: impl Into<ElementId>, label: impl Into<SharedString>, cx: &App) -> Stateful<Div> {
+    push(id, cx).child(label.into())
+}
+
+/// A small bordered button (`.controlSize(.small)`): 18 points high, 11 point words.
+pub fn push_small(id: impl Into<ElementId>, label: impl Into<SharedString>, cx: &App) -> Stateful<Div> {
+    push(id, cx).h(px(18.)).px(px(7.)).rounded(px(4.5)).text_size(px(11.)).child(label.into())
+}
+
+/// A prominent button (`.borderedProminent`, or the default action of a sheet): filled with `tint`.
+pub fn prominent(id: impl Into<ElementId>, label: impl Into<SharedString>, tint: Hsla, enabled: bool, cx: &App) -> Stateful<Div> {
+    let base = div().id(id).h(px(22.)).px(px(8.)).flex().flex_none().items_center().justify_center().gap(px(4.)).rounded(px(5.5)).text_size(px(13.));
+    if enabled {
+        let c = gpui::Rgba::from(tint);
+        let up = |v: f32| v + (1. - v) * 0.157;
+        base.bg(gpui::linear_gradient(180., gpui::linear_color_stop(gpui::Rgba { r: up(c.r), g: up(c.g), b: up(c.b), a: c.a }, 0.), gpui::linear_color_stop(tint, 1.))).shadow(lift()).text_color(white()).child(label.into())
+    } else {
+        base.bg(black().opacity(0.05)).text_color(system::tertiary(cx)).child(label.into())
+    }
+}
+
+/// A disabled look for a control that cannot be used now.
+pub fn dimmed<E: Styled>(element: E, off: bool) -> E {
+    if off { element.opacity(0.4) } else { element }
+}
+
+/// The switch of a grouped form's `Toggle`: 26 × 15 points.
+pub fn switch(id: impl Into<ElementId>, on: bool, cx: &App) -> Stateful<Div> {
+    div()
+        .id(id)
+        .w(px(26.))
+        .h(px(15.))
+        .flex_none()
+        .rounded_full()
+        .p(px(1.))
+        .flex()
+        .items_center()
+        .when(on, |s| s.justify_end().bg(accent(cx)))
+        .when(!on, |s| s.justify_start().bg(black().opacity(0.14)))
+        .child(div().size(px(13.)).rounded_full().bg(white()).shadow(lift()))
+}
+
+/// A check box (`Toggle` outside a form): 14 points square.
+pub fn checkbox(id: impl Into<ElementId>, on: bool, cx: &App) -> Stateful<Div> {
+    div()
+        .id(id)
+        .size(px(14.))
+        .flex_none()
+        .rounded(px(3.5))
+        .flex()
+        .items_center()
+        .justify_center()
+        .map(|s| if on { s.bg(accent(cx)) } else { s.bg(white()).border(px(0.5)).border_color(black().opacity(0.25)).shadow(lift()) })
+        .when(on, |s| s.child(sf(sym("checkmark"), 9., Weight::Bold, white())))
+}
+
+/// A pop-up button (`Picker` in a form, `Menu`): its words and the two small arrows.
+pub fn popup(id: impl Into<ElementId>, label: impl Into<SharedString>, cx: &App) -> Stateful<Div> {
+    push(id, cx)
+        .pl(px(8.))
+        .pr(px(3.))
+        .gap(px(6.))
+        .child(div().truncate().child(label.into()))
+        .child(div().size(px(16.)).flex_none().rounded(px(4.)).bg(accent(cx)).flex().items_center().justify_center().child(sf(sym("chevron.up.chevron.down"), 9., Weight::Bold, white())))
+}
+
+/// A button that pulls a menu down (`Menu` with a bordered label): its words and one arrow.
+/// In the window in front its arrow stands in a blue square; otherwise it is plain.
+pub fn pulldown(id: impl Into<ElementId>, label: impl IntoElement, active: bool, cx: &App) -> Stateful<Div> {
+    let button = push(id, cx).gap(px(5.)).child(label);
+    if active {
+        button.pr(px(3.)).child(div().size(px(16.)).flex_none().rounded(px(4.)).bg(accent(cx)).flex().items_center().justify_center().child(sf(sym("chevron.down"), 8., Weight::Bold, white())))
+    } else {
+        button.child(div().w(px(11.)).flex().justify_center().child(sf(sym("chevron.down"), 8., Weight::Bold, system::label(cx))))
+    }
+}
+
+/// A `Picker` or `Menu` inside a grouped form of a sheet: no frame, its words and its arrows in a grey square.
+pub fn flat_popup(id: impl Into<ElementId>, label: impl Into<SharedString>, two_arrows: bool, cx: &App) -> Stateful<Div> {
+    div()
+        .id(id)
+        .h(px(20.))
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(px(5.))
+        .text_size(px(13.))
+        .text_color(system::label(cx))
+        .child(div().truncate().child(label.into()))
+        .child(div().size(px(16.)).flex_none().rounded(px(4.)).bg(black().opacity(0.08)).flex().items_center().justify_center().child(sf(sym(if two_arrows { "chevron.up.chevron.down" } else { "chevron.down" }), 9., Weight::Bold, system::label(cx))))
+}
+
+/// The box of a section in a sheet's grouped form (measured in the Swift app's New Event sheet: a white sheet,
+/// boxes #fbfbfb with a #ececec edge, lines #efefef).
+pub fn sheet_group(rows: Vec<AnyElement>, _cx: &App) -> Div {
+    let count = rows.len();
+    div().w_full().rounded(px(6.)).bg(black().opacity(0.016)).border(px(0.5)).border_color(black().opacity(0.075)).flex().flex_col().px(px(10.)).children(
+        rows.into_iter().enumerate().map(move |(index, row)| div().w_full().when(index + 1 < count, |s| s.border_b_1().border_color(black().opacity(0.063))).child(row)),
+    )
+}
+
+/// A button of a two-button confirmation: a capsule, half the card wide.
+pub fn pill_button(id: impl Into<ElementId>, label: impl Into<SharedString>, destructive: bool, cx: &App) -> Stateful<Div> {
+    div()
+        .id(id)
+        .flex_1()
+        .h(px(27.5))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded_full()
+        .text_size(px(13.))
+        .map(|s| if destructive { s.bg(color::red().opacity(0.25)).text_color(color::red()) } else { s.bg(black().opacity(0.08)).text_color(system::label(cx)) })
+        .child(label.into())
+}
+
+/// A confirmation with two buttons (`confirmationDialog`; measured in the Swift app: 259 wide, the buttons side by
+/// side, Cancel first; the words wrap in 216 points, measured on the Agents window's delete question).
+pub fn confirm_card(title: impl Into<SharedString>, message: Option<SharedString>, cancel: AnyElement, action: AnyElement, cx: &App) -> Div {
+    div()
+        .w(px(259.))
+        .px(px(15.))
+        .pt(px(20.))
+        .pb(px(16.))
+        .flex()
+        .flex_col()
+        .rounded(px(24.))
+        .bg(if cx.theme().is_dark() { rgb(0x2a2a2a) } else { rgb(0xe9e9e9) })
+        .shadow(vec![BoxShadow { color: black().opacity(0.3), offset: point(px(0.), px(10.)), blur_radius: px(30.), spread_radius: px(0.), inset: false }])
+        .text_color(system::label(cx))
+        .child(div().px(px(6.5)).max_w(px(229.)).text_size(px(13.)).font_weight(FontWeight::BOLD).child(title.into()))
+        .when_some(message, |card, message| card.child(div().px(px(6.5)).pt(px(10.)).max_w(px(229.)).text_size(px(13.)).child(message)))
+        .child(div().pt(px(16.5)).flex().gap(px(8.)).child(cancel).child(action))
+}
+
+/// The default button of a two-button alert: a capsule filled with the accent, white words.
+pub fn pill_primary(id: impl Into<ElementId>, label: impl Into<SharedString>, cx: &App) -> Stateful<Div> {
+    div().id(id).flex_1().h(px(27.5)).flex().items_center().justify_center().rounded_full().text_size(px(13.)).bg(accent(cx)).text_color(white()).child(label.into())
+}
+
+/// An alert that asks for a line of text (`.alert` with a `TextField` and two buttons; measured in the Swift app's
+/// "Rename Conversation": 260 wide, the field 26 from the edges with the focus ring round it, Cancel and the
+/// default button side by side).
+pub fn field_card(title: impl Into<SharedString>, message: Option<SharedString>, state: &Entity<InputState>, cancel: AnyElement, action: AnyElement, cx: &App) -> Div {
+    let ring = vec![BoxShadow { color: accent(cx).opacity(0.5), offset: point(px(0.), px(0.)), blur_radius: px(0.), spread_radius: px(3.), inset: false }];
+    div()
+        .w(px(260.))
+        .px(px(16.))
+        .pt(px(20.))
+        .pb(px(16.))
+        .flex()
+        .flex_col()
+        .rounded(px(24.))
+        .bg(if cx.theme().is_dark() { rgb(0x2a2a2a) } else { rgb(0xe9e9e9) })
+        .shadow(vec![BoxShadow { color: black().opacity(0.3), offset: point(px(0.), px(10.)), blur_radius: px(30.), spread_radius: px(0.), inset: false }])
+        .text_color(system::label(cx))
+        .child(div().px(px(6.)).text_size(px(13.)).font_weight(FontWeight::BOLD).child(title.into()))
+        .when_some(message, |card, message| card.child(div().px(px(6.)).pt(px(8.)).text_size(px(13.)).child(message)))
+        .child(div().pt(px(15.)).px(px(11.5)).child(field(state, cx).h(px(21.)).rounded(px(3.)).shadow(ring)))
+        .child(div().pt(px(16.)).flex().gap(px(8.)).child(cancel).child(action))
+}
+
+/// The frame of a text field with its input.
+pub fn field(state: &Entity<InputState>, cx: &App) -> Div {
+    div()
+        .h(px(22.))
+        .px(px(5.))
+        .rounded(px(5.))
+        .bg(if cx.theme().is_dark() { white().opacity(0.08) } else { white() })
+        .border(px(0.5))
+        .border_color(black().opacity(0.2))
+        .flex()
+        .items_center()
+        .child(Input::new(state).appearance(false).px_0().py_0().text_size(px(13.)))
+}
+
+/// A text field of a grouped form: no frame, its words at the right (`TextField` in `Form`, `.grouped`).
+pub fn bare_field(state: &Entity<InputState>) -> Div {
+    div().h(px(18.)).flex_1().min_w_0().flex().items_center().child(Input::new(state).appearance(false).px_0().py_0().text_size(px(13.)))
+}
+
+/// One part of a segmented control; `segmented` puts them together.
+pub fn segment(id: impl Into<ElementId>, label: impl Into<SharedString>, chosen: bool, cx: &App) -> Stateful<Div> {
+    div()
+        .id(id)
+        .flex_1()
+        .h_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(5.))
+        .text_size(px(13.))
+        .text_color(system::label(cx))
+        .when(chosen, |s| s.bg(if cx.theme().is_dark() { white().opacity(0.25) } else { white() }).shadow(vec![BoxShadow { color: black().opacity(0.12), offset: point(px(0.), px(0.5)), blur_radius: px(1.5), spread_radius: px(0.), inset: false }]))
+        .child(label.into())
+}
+
+/// A segmented control (`Picker`, `.segmented`) `width` points wide.
+pub fn segmented(width: f32, segments: Vec<Stateful<Div>>, cx: &App) -> Div {
+    div().w(px(width)).h(px(22.)).flex_none().p(px(1.)).flex().items_center().rounded(px(6.)).bg(system::quaternary(cx).opacity(0.06)).border(px(0.5)).border_color(black().opacity(0.06)).children(segments)
+}
+
+/// The box of a grouped form's section: its rows with lines between them.
+pub fn group(rows: Vec<AnyElement>, cx: &App) -> Div {
+    let line = system::separator(cx);
+    let count = rows.len();
+    div().w_full().rounded(px(6.)).bg(black().opacity(0.025)).border(px(0.5)).border_color(black().opacity(0.07)).flex().flex_col().px(px(10.)).children(
+        rows.into_iter().enumerate().map(move |(index, row)| div().w_full().when(index + 1 < count, |s| s.border_b_1().border_color(line)).child(row)),
+    )
+}
+
+/// A row of a grouped form: its label at the left, its control at the right.
+pub fn row(label: impl IntoElement, control: impl IntoElement) -> Div {
+    div().w_full().min_h(px(36.)).py(px(8.)).flex().items_center().justify_between().gap(px(8.)).text_size(px(13.)).child(div().flex_none().child(label)).child(div().flex().flex_1().min_w_0().justify_end().items_center().gap(px(8.)).child(control))
+}
+
+/// A section's heading over its box (`Section("…")` in a grouped form).
+pub fn heading(words: impl Into<SharedString>, cx: &App) -> Div {
+    div().px(px(10.)).pt(px(6.)).text_size(px(13.)).font_weight(FontWeight::BOLD).text_color(system::label(cx)).child(words.into())
+}
+
+/// A label with its symbol before it (`Label(_, systemImage:)`).
+pub fn label(symbol: &'static str, words: impl Into<SharedString>, ink: Hsla, tint: Hsla) -> Div {
+    div().flex().items_center().gap(px(6.)).text_color(ink).child(crate::symbols::framed(sym(symbol), 13., Weight::Regular, tint, 18.)).child(div().min_w_0().child(words.into()))
+}
+
+/// The window dimmed, with a card standing over it: a sheet (from the top) or an alert (in the middle).
+pub fn shade(card: impl IntoElement, middle: bool) -> Div {
+    div()
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+        .occlude()
+        .bg(black().opacity(0.2))
+        .flex()
+        .flex_col()
+        .items_center()
+        .when(middle, |s| s.justify_center())
+        .when(!middle, |s| s.pt(px(28.)))
+        .child(card)
+}
+
+/// The card of a sheet: `width` points wide.
+pub fn sheet_card(width: f32, cx: &App) -> Div {
+    div()
+        .w(px(width))
+        .flex_none()
+        .rounded(px(10.))
+        .bg(if cx.theme().is_dark() { rgb(0x2a2a2a) } else { rgb(0xececec) })
+        .border(px(0.5))
+        .border_color(black().opacity(0.2))
+        .shadow(vec![BoxShadow { color: black().opacity(0.3), offset: point(px(0.), px(10.)), blur_radius: px(30.), spread_radius: px(0.), inset: false }])
+        .text_color(system::label(cx))
+        .text_size(px(13.))
+}
+
+/// A button of an alert: as wide as the card, 28 points high; the first is the default (blue).
+pub fn alert_button(id: impl Into<ElementId>, label: impl Into<SharedString>, primary: bool, destructive: bool, cx: &App) -> Stateful<Div> {
+    div()
+        .id(id)
+        .w_full()
+        .h(px(28.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(6.))
+        .text_size(px(13.))
+        .map(|s| if primary { s.bg(accent(cx)).text_color(white()) } else { s.bg(black().opacity(0.08)).text_color(if destructive { color::red() } else { system::label(cx) }) })
+        .child(label.into())
+}
+
+/// The alert's card (measured in the Swift app: 260 wide, its title in bold, its buttons one under the other).
+pub fn alert_card(title: impl Into<SharedString>, message: Option<SharedString>, buttons: Vec<AnyElement>, cx: &App) -> Div {
+    div()
+        .w(px(260.))
+        .px(px(16.))
+        .pt(px(20.))
+        .pb(px(16.))
+        .flex()
+        .flex_col()
+        .gap(px(6.))
+        .rounded(px(12.))
+        .bg(if cx.theme().is_dark() { rgb(0x2a2a2a) } else { rgb(0xededed) })
+        .shadow(vec![BoxShadow { color: black().opacity(0.3), offset: point(px(0.), px(10.)), blur_radius: px(30.), spread_radius: px(0.), inset: false }])
+        .text_color(system::label(cx))
+        .child(div().px(px(6.)).pb(px(4.)).text_size(px(13.)).font_weight(FontWeight::BOLD).child(title.into()))
+        .when_some(message, |card, message| card.child(div().px(px(6.)).pb(px(10.)).text_size(px(13.)).child(message)))
+        .children(buttons)
+}
+
+/// A capsule with a few words (a category, a state).
+pub fn capsule(words: impl Into<SharedString>, fill: Hsla) -> Div {
+    div().px(px(6.)).py(px(2.)).rounded_full().bg(fill).text_size(px(10.)).child(words.into())
+}
+
+/// A thin line across (`Divider()`).
+pub fn divider(cx: &App) -> Div {
+    div().w_full().h(px(1.)).flex_none().bg(system::separator(cx))
+}
+
+/// The small spinner (`ProgressView().controlSize(.small)`).
+pub fn spinner() -> impl IntoElement {
+    use gpui_kit::component::Sizable as _;
+    gpui_kit::component::spinner::Spinner::new().small()
+}
+
+/// Opens a link in the system's browser, or a file in its application (`NSWorkspace.shared.open`).
+pub fn open_url(url: &str, cx: &mut App) {
+    cx.open_url(url);
+}
+
+/// The lines between a window's panes that the user drags (a split view's dividers): which line is held and how
+/// far the pointer is from it.
+#[derive(Default)]
+pub struct Splits {
+    held: Option<(usize, f32)>,
+}
+
+impl Splits {
+    /// The strip over line `which`, standing at `at` from the window's left and starting `top` under its top.
+    /// `lean` moves the strip off the line (a web view on one side takes the pointer for itself).
+    pub fn handle<V: 'static>(which: usize, at: f32, top: f32, lean: f32, splits: fn(&mut V) -> &mut Splits, cx: &mut Context<V>) -> AnyElement {
+        div()
+            .id(("split-handle", which))
+            .absolute()
+            .top(px(top))
+            .bottom_0()
+            .left(px(at - 4. + lean))
+            .w(px(8.))
+            .cursor_col_resize()
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, down: &MouseDownEvent, window, cx| {
+                    splits(this).held = Some((which, f32::from(down.position.x) - at));
+                    window.prevent_default();
+                    cx.stop_propagation();
+                }),
+            )
+            .into_any_element()
+    }
+
+    /// The held line and where the pointer asks it to stand now; the hold ends when the button is up.
+    pub fn moved(&mut self, moved: &MouseMoveEvent) -> Option<(usize, f32)> {
+        let (which, grip) = self.held?;
+        if moved.pressed_button != Some(MouseButton::Left) {
+            self.held = None;
+            return None;
+        }
+        Some((which, f32::from(moved.position.x) - grip))
+    }
+
+    /// Lets the line go; true when one was held.
+    pub fn release(&mut self) -> bool {
+        self.held.take().is_some()
+    }
+}

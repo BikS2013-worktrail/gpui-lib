@@ -18,7 +18,12 @@ embedded or drawn into pictures), the folder is `~/worktrail/gpui-lib`, the repo
 - The pins are the applications' pins (`gpui-kit = "=1.1.0"`, `objc2` 0.6.5 and its framework crates 0.3.2, `block2` 0.6.2,
   `raw-window-handle` 0.6.2). A new dependency needs the vetting procedure first; an upgrade of the kit is made here and in
   every application together.
-- Every piece has its test in `tests/` and its place in `examples/gallery.rs`.
+- Every piece has its test in `tests/` and its place in a window of `examples/` (`gallery.rs`: the title bar, symbols,
+  menus, hint; `controls.rs`: the three families of controls).
+- The look of macOS 26 is the base of every control (the user's decision of 2026-12-27), and there is one control of
+  each kind, in `controls`. `sheet`, `form` and `kit` only hand it on under the names the applications call: a number
+  or a colour of a control is never written in them, nor in an application. A control an application needs and the
+  library lacks is added to `controls`, with its test and its place in the example window.
 - No version-control operation unless the user asks.
 
 ## Build and test

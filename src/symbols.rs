@@ -64,6 +64,16 @@ pub fn sf(symbol: Symbol, point: f32, weight: Weight, color: Hsla) -> AnyElement
     Icon::new(symbol.lucide).size(px(point)).text_color(color).into_any_element()
 }
 
+/// The size `sf` draws a symbol at, for a caller that lays out by measured places.
+pub fn size_of(symbol: Symbol, point: f32, weight: Weight) -> (f32, f32) {
+    #[cfg(target_os = "macos")]
+    if let Some((_, width, height)) = mac::natural(symbol.system, point, weight, black()) {
+        return (width, height);
+    }
+    let _ = (symbol, weight);
+    (point, point)
+}
+
 /// The symbol centred in a frame `width` wide (SwiftUI's `.frame(width:)` on an image).
 pub fn framed(symbol: Symbol, point: f32, weight: Weight, color: Hsla, width: f32) -> Div {
     div().w(px(width)).flex_none().flex().items_center().justify_center().child(sf(symbol, point, weight, color))
