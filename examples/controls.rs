@@ -18,6 +18,9 @@ struct Controls {
     lines: Entity<TextareaState>,
     /// Objects the window keeps (`kept`), with their own tool tip, menu and focus.
     kept: (kept::SwitchControl, kept::PopUpControl, kept::LabelledButton, kept::TextField),
+    /// Text to select, and a popover with the button it stands under.
+    #[cfg(target_os = "macos")]
+    native: (kept::NativeText, std::rc::Rc<std::cell::RefCell<Option<kept::Popover>>>),
     /// Where the scroll bar of the last column was put.
     at: f32,
 }
@@ -133,8 +136,50 @@ impl Render for Controls {
             .child(self.kept.1.element(window, cx))
             .child(self.kept.2.element(kept::ButtonLabel::label("Kept", "tray"), true, window, cx))
             .child(self.kept.3.element(window, cx));
-        let of_size = of_size.child(kept_row);
+        let tint = look.label;
+        let plain = |id: &'static str, off: bool| {
+            kept::PlainButton::new(id, move |state, _, _| div().text_color(tint.opacity(state.dim())).child(if off { "Plain, off" } else { "Plain" }).into_any_element())
+                .disabled(off)
+                .on_click(|_, _, _| println!("plain"))
+        };
+        let of_size = of_size.child(kept_row).child(h_flex().gap(px(12.)).child(plain("p-plain", false)).child(plain("p-plain-off", true)).children(self.popover_button()));
+        #[cfg(target_os = "macos")]
+        let of_size = {
+            self.native.0.set_backing(look.window.into(), cx);
+            of_size.child(self.native.0.element())
+        };
         kept::with_focus_traversal(h_flex()).size_full().items_start().p(px(24.)).gap(px(24.)).bg(look.window).text_color(look.label).child(of_sheet).child(of_form).child(of_kit).child(of_size)
+    }
+}
+
+/// What the popover shows.
+#[cfg(target_os = "macos")]
+struct InPopover;
+
+#[cfg(target_os = "macos")]
+impl Render for InPopover {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div().size_full().p(px(14.)).text_color(form::look(cx).label).child("The content of a popover")
+    }
+}
+
+impl Controls {
+    /// A plain button that opens and closes the popover under itself.
+    #[cfg(target_os = "macos")]
+    fn popover_button(&self) -> Option<Div> {
+        let (popover, place) = (self.native.1.clone(), std::rc::Rc::new(std::cell::Cell::new(Bounds::default())));
+        let marked = place.clone();
+        let button = kept::PlainButton::new("p-popover", |state, _, _| div().text_color(kit::color::orange().opacity(state.dim())).child("Popover").into_any_element()).on_click(move |_, window, _| {
+            if let (Some(popover), Some(view)) = (popover.borrow().as_ref(), gpui_lib::appkit::ns_view(window)) {
+                if popover.is_shown() { popover.close() } else { popover.show_below(&view, place.get()) }
+            }
+        });
+        Some(div().relative().child(button).child(canvas(move |bounds, _, _| marked.set(bounds), |_, _, _, _| ()).absolute().size_full()))
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn popover_button(&self) -> Option<Div> {
+        None
     }
 }
 
@@ -144,7 +189,7 @@ fn main() {
         looks::init(cx);
         kept::init(|window| controls::ink_of(matches!(window.appearance(), WindowAppearance::Dark | WindowAppearance::VibrantDark), window.is_window_active()).clear(), cx);
         let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(1420.), px(600.)), cx))),
+            window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(1420.), px(680.)), cx))),
             titlebar: Some(TitlebarOptions { title: Some("gpui-lib: controls".into()), ..Default::default() }),
             ..Default::default()
         };
@@ -160,7 +205,18 @@ fn main() {
                 kept::labelled_button(false, window, |_, _| println!("pressed")),
                 kept::text_field(kept::TextFieldStyle::RoundedBorder, "", Some("Kept"), font, window, cx, |event, _, _| println!("{event:?}")),
             );
-            let view = cx.new(|_| Controls { kept, on: true, chosen: 0, fields, typed, secret, lines, at: 0. });
+            #[cfg(target_os = "macos")]
+            let native = {
+                let text = kept::native_selectable_text("Text that can be selected and copied, over as many lines as it needs.", &objc2_app_kit::NSFont::systemFontOfSize(13.), form::look(cx).label.into(), 288., window, cx).expect("a label");
+                let popover = std::rc::Rc::<std::cell::RefCell<_>>::default();
+                let (kept, opened) = (popover.clone(), kept::Popover::new(size(px(220.), px(60.)), 0.55, cx, || println!("popover closed"), |_, cx| cx.new(|_| InPopover)));
+                cx.spawn(async move |_| *kept.borrow_mut() = opened.await.ok()).detach();
+                (text, popover)
+            };
+            let view = cx.new(|_| Controls {
+                #[cfg(target_os = "macos")]
+                native,
+                kept, on: true, chosen: 0, fields, typed, secret, lines, at: 0. });
             cx.new(|cx| Root::new(view, window, cx))
         })
         .detach_and_log_err(cx);

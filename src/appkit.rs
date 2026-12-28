@@ -1,5 +1,10 @@
 //! The few calls of AppKit the other modules and an application's own AppKit pieces stand on: the view GPUI draws
-//! into, a rectangle of the window in its coordinates, and a call that runs also while a menu or a panel is open.
+//! into, a rectangle of the window in its coordinates, a call that runs also while a menu or a panel is open, and
+//! (`appkit/window.rs`) what a window needs beyond GPUI's.
+
+mod window;
+
+pub use window::*;
 
 use std::cell::RefCell;
 

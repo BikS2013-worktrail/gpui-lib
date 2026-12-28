@@ -20,9 +20,12 @@
 //! | `values` | switch, check box, pop-up and pull-down, segmented, stepper, spinner, progress bar |
 //! | `fields` | text field, secure field, growing field, text editor |
 //! | `focus` | `Tab` and `Shift-Tab` through the fields |
+//! | `plain` | the plain button: a label of any content that can be pressed |
 //! | `scroll` | the scroll bars |
 //! | `menu` | the system's menu of lines that carry what they run |
 //! | `tip` | the system's tool tip on anything drawn |
+//! | `text` | text that can be selected and copied, AppKit's own label; macOS only |
+//! | `popover` | the system's popover with GPUI content; macOS only |
 //! | `accessibility` | the field with the keyboard, found by other programs and by a dictation |
 
 #[cfg(target_os = "macos")]
@@ -31,14 +34,24 @@ mod buttons;
 mod fields;
 mod focus;
 pub mod menu;
+mod plain;
+#[cfg(target_os = "macos")]
+mod popover;
 mod scroll;
+#[cfg(target_os = "macos")]
+mod text;
 mod tip;
 mod values;
 
 pub use buttons::*;
 pub use fields::*;
 pub use focus::*;
+pub use plain::*;
+#[cfg(target_os = "macos")]
+pub use popover::*;
 pub use scroll::*;
+#[cfg(target_os = "macos")]
+pub use text::*;
 pub use tip::*;
 pub use values::*;
 

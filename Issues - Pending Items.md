@@ -2,6 +2,14 @@
 
 ## Pending
 
+- **Three more pieces came from Untype-2 on 2026-12-29** (the user's request): `kept::PlainButton` (every system), and for
+  macOS only `kept::native_selectable_text` with `NativeText`, and `kept::Popover`. `appkit` got what they stand on:
+  `ns_window`, `native_view`, `open_clear_window`, `gpui_class`, `restrict`, `never_key_with_key_look`. Ten pictures of
+  Untype-2's windows (assistant, model popover, transcription, dropdown, Push-to-Act; light and dark) are the same in
+  every pixel before and after. Open: off macOS there is no selectable text and no popover (untype-w2 has its own
+  stand-ins); a plain button takes no keyboard; the click that selects text was not tried by a test here; **not built
+  on Windows since** (the machine was off); Trail and Fixer use none of them yet.
+
 - **Symbols by name off macOS** (2026-12-27, for untype-w2): `controls` and `form` drew a dashed circle for every
   symbol given by its SF Symbols name where the system has none. They now ask `symbols::named`, which uses the table an
   application gives once with `symbols::stand_ins_by_name`; without a table nothing changes. Trail and Fixer give

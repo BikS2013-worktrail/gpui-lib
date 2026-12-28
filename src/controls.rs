@@ -763,6 +763,11 @@ pub fn fold_handle(id: impl Into<ElementId>, symbol: &'static str, ink: &Ink) ->
 // 88 for a title of 40.5; progress bar 8 high; the spinner of 16 points: eight spokes of 2 × 5. Where the library had
 // a control already, its look is kept.
 
+/// A plain button (`kept::PlainButton`), a label with no face: the factor on the opacity of each of its layers while it is
+/// held, and when it is disabled. Measured on SwiftUI's `.plain` (macOS 27.3.1).
+pub const PLAIN_PRESSED: f32 = 0.75;
+pub const PLAIN_DISABLED: f32 = 0.5;
+
 /// The sizes of the controls, for a caller that lays out by them: the height of a push button, a pop-up button, a
 /// segmented control and a text field, and of the small ones; a switch, a check box, a stepper; the spinner; the width
 /// a scroll bar takes from what it scrolls.
