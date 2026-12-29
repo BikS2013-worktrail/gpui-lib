@@ -2,6 +2,20 @@
 
 ## Pending
 
+- **What untype studio 2 needed and the library lacked** (2026-12-29, the user's request that missing controls be added
+  here, for every application): in `controls` the slider, the mini switch, a segmented control of symbols, a form row's
+  pop-up, progress across a row / without an end / as a ring, a spinner of any size, a sidebar's search capsule and a
+  drawn popover with its arrow; the modules `long_list`, `source_list`, `scroll_area`, `legacy_scroller`, `borderless`,
+  `panels` and `toolbar`; in `kept::menu` `MenuAnchor::OwnContext` (a context menu without the lines AppKit adds), `Menu::font_size`
+  and `Menu::is_empty`. Nothing that was there draws or does anything else: `turning` is now `turning_of(16)`. Trail and
+  Fixer and Untype-2 compile unchanged; untype-w2 was not built against it. Open: **not built on Windows** (`panels`
+  and `toolbar` are macOS only; the rest uses GPUI alone and `symbols::legacy_scrollers`); the slider takes no keyboard;
+  the pace of `progress_sweep` is not measured; `source_list` lays every row out (for long lists, `long_list`); `panels`,
+  `toolbar` and `MenuAnchor::OwnContext` have no test (they need the screen and a person). **For the user to decide**:
+  the rule is one control of each kind, and there are now three drawings of a scroll bar: `controls::scroll_bar` (15
+  wide), the one of `scroll_area`, `legacy_scroller` and `source_list` (17, measured on SwiftUI), and the kit's thin one
+  in `long_list`; and two pop-ups without a frame, `plain_pulldown` and `borderless::BorderlessPicker`.
+
 - **Three more pieces came from Untype-2 on 2026-12-29** (the user's request): `kept::PlainButton` (every system), and for
   macOS only `kept::native_selectable_text` with `NativeText`, and `kept::Popover`. `appkit` got what they stand on:
   `ns_window`, `native_view`, `open_clear_window`, `gpui_class`, `restrict`, `never_key_with_key_look`. Ten pictures of

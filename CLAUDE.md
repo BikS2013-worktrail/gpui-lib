@@ -3,8 +3,8 @@
 The library of controls and pieces shared by the GPUI applications of `~/worktrail` (Trail, Fixer): what makes them look
 like macOS applications, drawn with GPUI (gpui-kit). Started on 2026-12-27 at the user's request, by the plan
 `docs/plans/plan-001-shared-drawn-controls.md`; the user's decisions: controls are **drawn with GPUI** (not AppKit controls
-embedded or drawn into pictures), the folder is `~/worktrail/gpui-lib`, the repository a private one in
-`BikS2013-worktrail`, and the trial is with Fixer and Trail before any other application.
+embedded or drawn into pictures), the folder is `~/worktrail/gpui-lib`, the repository `BikS2013-worktrail/gpui-lib`
+(public since 2026-12-29), and the trial is with Fixer and Trail before any other application.
 
 **Start here:** `README.md` (what each module gives and how an application uses it), the plan, `Issues - Pending Items.md`.
 

@@ -14,10 +14,18 @@
 //!   tip, menu, `Tab`, Accessibility. `appkit`: the calls of AppKit under them.
 //! - `sheet`, `form`, `kit`: the same controls under the names Trail's sheets, Trail's Settings pages and Fixer's
 //!   screens call them by.
+//! - `borderless`: a button of any content without a frame, and a pop-up of words and arrows alone.
+//! - `long_list`: a column of thousands of rows of any height, and scrolling to a row; `source_list`: a sidebar's list
+//!   with sections, several selected rows and the keyboard.
+//! - `scroll_area`: a scroll view with the scroller the system prefers; `legacy_scroller`: the one that is always shown,
+//!   beside a long list.
+//! - `panels` (macOS): the system's alert and open panel, Finder and the pasteboard; `toolbar` (macOS): the system's
+//!   unified toolbar.
 //! - `testing` (feature `test-support`): what a test reads of a window and of the menu last asked for.
 
 #[cfg(target_os = "macos")]
 pub mod appkit;
+pub mod borderless;
 pub mod chrome;
 pub mod controls;
 pub mod form;
@@ -25,12 +33,20 @@ pub mod hint;
 pub mod icons;
 pub mod kept;
 pub mod kit;
+pub mod legacy_scroller;
+pub mod long_list;
 pub mod looks;
 pub mod menu;
+#[cfg(target_os = "macos")]
+pub mod panels;
+pub mod scroll_area;
 pub mod sheet;
+pub mod source_list;
 pub mod symbols;
 #[cfg(feature = "test-support")]
 pub mod testing;
+#[cfg(target_os = "macos")]
+pub mod toolbar;
 
 /// A div with an id that the tests can find (`.test_support()`): `Stateful<Div>` itself in an application, the
 /// observing wrapper around it when the tests are built. A function that returns such a div names this type, so

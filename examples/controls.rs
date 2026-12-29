@@ -1,12 +1,16 @@
 //! A window with the three families of controls side by side, for looking at them: `cargo run --example controls`.
 //! Left: a sheet's controls and an alert as macOS 26 draws them (`sheet`). Middle: a grouped form's (`form`).
 //! Right: the controls and the alert as AppKit drew them before macOS 26 (`kit`). Last: the controls of a given size and
-//! state, in the clear colours (`controls`).
+//! state, in the clear colours (`controls`), and those that came from untype studio 2: slider, progress, list.
 
 use gpui_kit::base::Root;
 use gpui_kit::component::input::{InputState, TextareaState};
 use gpui_kit::component::{h_flex, v_flex};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use gpui_lib::borderless::{BorderlessPicker, borderless};
+use gpui_lib::long_list::{LazyListState, lazy_list};
+use gpui_lib::source_list::{ListState, SidebarList};
 use gpui_lib::{controls, form, icons, kept, kit, looks, sheet};
 
 struct Controls {
@@ -21,8 +25,15 @@ struct Controls {
     /// Text to select, and a popover with the button it stands under.
     #[cfg(target_os = "macos")]
     native: (kept::NativeText, std::rc::Rc<std::cell::RefCell<Option<kept::Popover>>>),
-    /// Where the scroll bar of the last column was put.
+    /// Where the scroll bar of the fourth column was put.
     at: f32,
+    /// The last column: the slider's place, and the sidebar's list.
+    slid: f64,
+    list: Entity<ListState<u32>>,
+    long: LazyListState,
+    /// The drawn popover is open; where its button is.
+    open: bool,
+    place: std::rc::Rc<std::cell::Cell<Bounds<Pixels>>>,
 }
 
 impl Render for Controls {
@@ -148,7 +159,59 @@ impl Render for Controls {
             self.native.0.set_backing(look.window.into(), cx);
             of_size.child(self.native.0.element())
         };
-        kept::with_focus_traversal(h_flex()).size_full().items_start().p(px(24.)).gap(px(24.)).bg(look.window).text_color(look.label).child(of_sheet).child(of_form).child(of_kit).child(of_size)
+        let page = cx.entity();
+        let slider = controls::slider("a-slider", self.slid, 21, true, "Strength", &ink, move |to, _, cx| page.update(cx, |this, cx| {
+            // To the nearest of the 21 values.
+            this.slid = (to * 20.).round() / 20.;
+            cx.notify();
+        }), window, cx);
+        let unable = controls::slider("a-unable", 0.5, 0, false, "Delay", &ink, |_, _, _| (), window, cx);
+        let (tabs, parts) = controls::symbol_segments("a-tabs", &[("text.bubble", "Ask".into()), ("scissors", "Cut".into()), ("info.circle", "Info".into())], Some(self.chosen), true, &ink);
+        let parts = parts.into_iter().enumerate().map(|(at, part)| part.on_click(cx.listener(move |this, _, _, cx| {
+            this.chosen = at;
+            cx.notify();
+        }))).collect::<Vec<_>>();
+        let (mini, regular) = (controls::turning_of("a-mini-turning", 10., &ink, window, cx), controls::turning_of("a-regular-turning", 32., &ink, window, cx));
+        let mut list = SidebarList::new("a-list", &self.list, &ink).header("A sidebar's list");
+        for key in 0..4u32 {
+            list = list.row(key, move |_, _, _| div().child(format!("Row {}", key + 1)));
+        }
+        let flip = cx.listener(|this: &mut Self, _: &ClickEvent, _, cx| {
+            this.on = !this.on;
+            cx.notify();
+        });
+        let marked = self.place.clone();
+        let of_studio = v_flex()
+            .w(px(240.))
+            .gap(px(12.))
+            .child(heading("SLIDER, PROGRESS, LIST"))
+            .child(slider)
+            .child(unable)
+            .child(h_flex().gap(px(12.)).child(controls::mini_switch("a-switch", on, true, "A mini switch", &ink).on_click(flip)).child(tabs.children(parts)))
+            .child(h_flex().child(controls::progress_across(self.slid as f32, &ink)))
+            .child(controls::progress_sweep("a-sweep", &ink))
+            .child(h_flex().gap(px(12.)).child(controls::progress_ring(self.slid as f32, 16., &ink)).child(mini).child(regular))
+            .child(h_flex().child(controls::row_popup("a-row", "OpenAI", true, &ink)))
+            .child(controls::capsule_search_frame(false, &ink).child(controls::plain_field(&self.fields[2], "a-search")))
+            .child(div().h(px(150.)).w_full().child(list))
+            .child(lazy_list(&self.long, |index, _, _| div().w_full().py(px(2.)).child(format!("Line {} of 5000", index + 1)).into_any_element()).w_full().h(px(70.)))
+            .child(
+                h_flex()
+                    .gap(px(16.))
+                    .child(div().relative().child(canvas(move |bounds, _, _| marked.set(bounds), |_, _, _, _| ()).absolute().size_full()).child(borderless("a-open", |_, _, _| "Drawn popover").on_click(cx.listener(|this, _, _, cx| {
+                        this.open = !this.open;
+                        cx.notify();
+                    }))))
+                    .child(BorderlessPicker::new("a-speed", ["1x", "2x"], Some(0))),
+            )
+            .when(self.open, |column| {
+                let card = controls::popover_card("a-card", &ink).p(px(14.)).child("Drawn in the window").on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                    this.open = false;
+                    cx.notify();
+                }));
+                column.child(controls::popover_over(self.place.get(), true, card, &ink))
+            });
+        kept::with_focus_traversal(h_flex()).size_full().items_start().p(px(24.)).gap(px(24.)).bg(look.window).text_color(look.label).child(of_sheet).child(of_form).child(of_kit).child(of_size).child(of_studio)
     }
 }
 
@@ -189,7 +252,7 @@ fn main() {
         looks::init(cx);
         kept::init(|window| controls::ink_of(matches!(window.appearance(), WindowAppearance::Dark | WindowAppearance::VibrantDark), window.is_window_active()).clear(), cx);
         let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(1420.), px(680.)), cx))),
+            window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(1690.), px(760.)), cx))),
             titlebar: Some(TitlebarOptions { title: Some("gpui-lib: controls".into()), ..Default::default() }),
             ..Default::default()
         };
@@ -213,7 +276,9 @@ fn main() {
                 cx.spawn(async move |_| *kept.borrow_mut() = opened.await.ok()).detach();
                 (text, popover)
             };
+            let list = cx.new(ListState::new);
             let view = cx.new(|_| Controls {
+                slid: 0.35, list, long: LazyListState::new(5000, px(20.)), open: false, place: Default::default(),
                 #[cfg(target_os = "macos")]
                 native,
                 kept, on: true, chosen: 0, fields, typed, secret, lines, at: 0. });

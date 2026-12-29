@@ -103,6 +103,7 @@ impl MenuItem {
 #[derive(Default)]
 pub struct Menu {
     items: Vec<MenuItem>,
+    size: Option<f32>,
 }
 
 impl Menu {
@@ -114,6 +115,16 @@ impl Menu {
         self.items.push(item);
         self
     }
+
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
+
+    /// The point size of the lines' words: 11 for the menu of a small control. macOS only.
+    pub fn font_size(mut self, size: f32) -> Self {
+        self.size = Some(size);
+        self
+    }
 }
 
 /// Where a menu opens.
@@ -121,6 +132,9 @@ pub enum MenuAnchor {
     /// `.contextMenu`: the menu's top-left corner at a point of the window (the mouse position of
     /// the right click), in GPUI window coordinates.
     Context(Point<Pixels>),
+    /// The same with the application's own lines alone. AppKit adds AutoFill, Services and Writing Tools to a menu
+    /// shown for a view that takes text, which GPUI's always is; SwiftUI's `.contextMenu` has none of them.
+    OwnContext(Point<Pixels>),
     /// A `Picker`: over the face at `bounds` (window coordinates), item `selected` over it and
     /// checked. Give the bounds of the pop-up's alignment rectangle (20 points tall at regular size).
     PopUp { bounds: Bounds<Pixels>, selected: usize },
@@ -175,6 +189,9 @@ mod mac {
         let ns_menu = NSMenu::new(mtm);
         // The items say themselves whether they are enabled.
         ns_menu.setAutoenablesItems(false);
+        if let Some(size) = menu.size {
+            unsafe { ns_menu.setFont(Some(&objc2_app_kit::NSFont::menuFontOfSize(size as f64))) };
+        }
         for item in &menu.items {
             match &item.0 {
                 Kind::Separator => ns_menu.addItem(&NSMenuItem::separatorItem(mtm)),
@@ -212,6 +229,40 @@ mod mac {
         ns_menu
     }
 
+    /// AppKit's own way to a context menu, with a press of the right button at the pointer (so that its release does
+    /// not close the menu), for the view around GPUI's.
+    fn own_context(menu: &NSMenu, view: &objc2_app_kit::NSView, position: gpui_kit::Point<gpui_kit::Pixels>) {
+        use objc2_app_kit::NSView;
+        let Some(window) = view.window() else { return };
+        let at = view_rect(view, Bounds::new(position, gpui_kit::size(gpui_kit::px(0.0), gpui_kit::px(0.0)))).origin;
+        unsafe {
+            let in_window: NSPoint = msg_send![view, convertPoint: at, toView: std::ptr::null::<NSView>()];
+            let number: isize = msg_send![&*window, windowNumber];
+            let info: Retained<AnyObject> = msg_send![objc2::class!(NSProcessInfo), processInfo];
+            let timestamp: f64 = msg_send![&*info, systemUptime];
+            let event: Option<Retained<AnyObject>> = msg_send![
+                objc2::class!(NSEvent),
+                mouseEventWithType: 3usize, // NSEventTypeRightMouseDown
+                location: in_window,
+                modifierFlags: 0usize,
+                timestamp: timestamp,
+                windowNumber: number,
+                context: std::ptr::null::<AnyObject>(),
+                eventNumber: 0isize,
+                clickCount: 1isize,
+                pressure: 1.0f32
+            ];
+            let Some(event) = event else { return };
+            let _: () = msg_send![menu, setAllowsContextMenuPlugIns: false];
+            if msg_send![menu, respondsToSelector: sel!(setAutomaticallyInsertsWritingToolsItems:)] {
+                let _: () = msg_send![menu, setAutomaticallyInsertsWritingToolsItems: false];
+            }
+            let around = view.superview();
+            let shown_for: &NSView = around.as_deref().unwrap_or(view);
+            let _: () = msg_send![objc2::class!(NSMenu), popUpContextMenu: menu, withEvent: &*event, forView: shown_for];
+        }
+    }
+
     /// Opens `menu` at `anchor` in `window` and, after it closed, runs the chosen item's callback.
     pub fn show_menu(menu: Menu, anchor: MenuAnchor, window: &mut Window, cx: &mut App) {
         let Some(view) = ns_view(window) else { return };
@@ -228,6 +279,7 @@ mod mac {
                     let rect = view_rect(&view, Bounds::new(position, gpui_kit::size(gpui_kit::px(0.0), gpui_kit::px(0.0))));
                     ns_menu.popUpMenuPositioningItem_atLocation_inView(None, NSPoint::new(rect.origin.x, rect.origin.y), Some(&view));
                 }
+                MenuAnchor::OwnContext(position) => own_context(&ns_menu, &view, position),
                 MenuAnchor::PopUp { bounds, selected } => {
                     let cell = NSPopUpButtonCell::initTextCell_pullsDown(NSPopUpButtonCell::alloc(mtm), &NSString::new(), false);
                     cell.setMenu(Some(&ns_menu));
@@ -325,7 +377,7 @@ mod other {
     /// Opens `menu` at `anchor` in `window` and, after it closed, runs the chosen item's callback.
     pub fn show_menu(menu: Menu, anchor: MenuAnchor, window: &mut Window, cx: &mut App) {
         let (at, selected) = match anchor {
-            MenuAnchor::Context(position) => (position, None),
+            MenuAnchor::Context(position) | MenuAnchor::OwnContext(position) => (position, None),
             MenuAnchor::PopUp { bounds, selected } => (point(bounds.left(), bounds.bottom()), Some(selected)),
             MenuAnchor::PullDown { bounds } => (point(bounds.left(), bounds.bottom()), None),
         };

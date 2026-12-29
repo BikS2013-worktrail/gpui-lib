@@ -964,6 +964,12 @@ struct Turning {
 /// The spinner of an action that goes on (`ProgressView().controlSize(.small)`), 16 points: eight spokes, the
 /// strength going round. It asks for a drawing ten times a second, not at every frame. (The pace is not measured.)
 pub fn turning(id: impl Into<ElementId>, ink: &Ink, window: &mut Window, cx: &mut App) -> Stateful<Div> {
+    turning_of(id, SPINNER, ink, window, cx)
+}
+
+/// The same `side` points square: the system's mini one is 10, the regular one 32.
+pub fn turning_of(id: impl Into<ElementId>, side: f32, ink: &Ink, window: &mut Window, cx: &mut App) -> Stateful<Div> {
+    let scale = side / SPINNER;
     let id: ElementId = id.into();
     let state = window.use_keyed_state(id.clone(), cx, |_, cx| Turning {
         step: 0,
@@ -982,7 +988,7 @@ pub fn turning(id: impl Into<ElementId>, ink: &Ink, window: &mut Window, cx: &mu
     });
     let step = state.read(cx).step;
     let color = if ink.dark { white() } else { black() };
-    div().id(id).flex_none().size(px(16.)).role(Role::ProgressIndicator).child(
+    div().id(id).flex_none().size(px(side)).role(Role::ProgressIndicator).child(
         canvas(
             |_, _, _| (),
             move |bounds, _, window, _| {
@@ -992,14 +998,14 @@ pub fn turning(id: impl Into<ElementId>, ink: &Ink, window: &mut Window, cx: &mu
                     let age = (step + 8 - spoke) % 8;
                     let strength = 0.55 - 0.07 * age as f32;
                     let angle = spoke as f32 * std::f32::consts::FRAC_PI_4;
-                    let along = |out: f32, side: f32| point(center.x + px(out * angle.sin() + side * angle.cos()), center.y + px(-out * angle.cos() + side * angle.sin()));
+                    let along = |out: f32, across: f32| point(center.x + px(scale * (out * angle.sin() + across * angle.cos())), center.y + px(scale * (-out * angle.cos() + across * angle.sin())));
                     // From 3 to 8 points off the centre, 2 wide, its ends round.
                     let mut path = PathBuilder::fill();
                     path.move_to(along(4., -1.));
                     path.line_to(along(7., -1.));
-                    path.arc_to(point(px(1.), px(1.)), px(0.), false, true, along(7., 1.));
+                    path.arc_to(point(px(scale), px(scale)), px(0.), false, true, along(7., 1.));
                     path.line_to(along(4., 1.));
-                    path.arc_to(point(px(1.), px(1.)), px(0.), false, true, along(4., -1.));
+                    path.arc_to(point(px(scale), px(scale)), px(0.), false, true, along(4., -1.));
                     path.close();
                     if let Ok(path) = path.build() {
                         window.paint_path(path, color.opacity(strength));
@@ -1206,4 +1212,311 @@ pub fn typing<M: InputModeKind>(state: &Entity<gpui_kit::base::input::InputBaseS
         })
         .when(!look.able, |field| field.capture_any_mouse_down(|_, _, cx| cx.stop_propagation()))
         .child(state.clone())
+}
+
+// MARK: the controls untype studio needed besides (2026-12-29), measured on SwiftUI's own of macOS 27 at 2x
+
+/// The size of the mini switch, the one a row of a grouped form has (`.controlSize(.mini)`).
+pub const MINI_SWITCH: (f32, f32) = (36., 15.);
+
+/// The mini switch, 36 x 15; its colours are `switch_of`'s.
+pub fn mini_switch(id: impl Into<ElementId>, on: bool, able: bool, said: impl Into<SharedString>, ink: &Ink) -> Stateful<Div> {
+    let track = if !on { ink.fill } else if ink.active { ink.accent } else { ink.tertiary };
+    div()
+        .id(id)
+        .flex_none()
+        .w(px(MINI_SWITCH.0))
+        .h(px(MINI_SWITCH.1))
+        .p(px(1.5))
+        .rounded_full()
+        .bg(if able { track } else { track.opacity(0.7 * track.a) })
+        .role(Role::Switch)
+        .aria_label(said)
+        .aria_toggled(if on { Toggled::True } else { Toggled::False })
+        .child(div().w(px(21.)).h(px(12.)).rounded_full().bg(white()).when(on, |knob| knob.ml(px(12.))).shadow(vec![BoxShadow { color: black().opacity(0.15), offset: point(px(0.), px(0.5)), blur_radius: px(1.5), spread_radius: px(0.), inset: false }]))
+}
+
+/// A segmented control of symbols (`Picker(.segmented)` whose parts are images), 24 high. The parts are the caller's
+/// to hear and to put in; `said`: what a screen reader says of each.
+pub fn symbol_segments(id: &'static str, symbols: &[(&'static str, SharedString)], chosen: Option<usize>, able: bool, ink: &Ink) -> (Div, Vec<Stateful<Div>>) {
+    let parts = symbols
+        .iter()
+        .enumerate()
+        .map(|(index, (name, said))| {
+            let on = chosen == Some(index);
+            segment_shell((id, index), "", on, ink)
+                .w(px(SYMBOL_SEGMENT))
+                .px(px(0.))
+                .role(Role::RadioButton)
+                .aria_label(said.clone())
+                .aria_toggled(if on { Toggled::True } else { Toggled::False })
+                .child(sf(name, BODY, if on && ink.active { white() } else { ink.label }))
+        })
+        .collect();
+    (segment_track(ink).flex().when(!able, |track| track.opacity(0.5)), parts)
+}
+
+/// The width of one part of `symbol_segments`.
+pub const SYMBOL_SEGMENT: f32 = 31.5;
+
+/// A slider's height, with the dots of its steps or without.
+pub const SLIDER: f32 = 16.;
+/// The knob's size; its centre goes from half its width inside one end of the track to as much inside the other.
+const SLIDER_KNOB: (f32, f32) = (20., 16.);
+
+/// The fraction of a slider `width` wide for a pointer `x` points from its left end.
+pub fn slider_fraction(x: f32, width: f32) -> f64 {
+    let room = (width - SLIDER_KNOB.0).max(1.);
+    f64::from(((x - SLIDER_KNOB.0 / 2.) / room).clamp(0., 1.))
+}
+
+/// A slider (`Slider(value:in:step:)`), as wide as the room it is given: the track 6 high, the knob 20 x 16.
+/// `fraction`: where the value is, from 0 to 1. `steps`: how many values it can take, each a dot under the track;
+/// 0 for none. `on_change` hears the fraction under the pointer, on the press and while it is dragged, also outside
+/// the slider; rounding to a step is the caller's, who knows the range.
+#[allow(clippy::too_many_arguments)]
+pub fn slider(id: impl Into<ElementId>, fraction: f64, steps: usize, able: bool, said: impl Into<SharedString>, ink: &Ink, on_change: impl Fn(f64, &mut Window, &mut App) + 'static, window: &mut Window, cx: &mut App) -> Stateful<Div> {
+    let id: ElementId = id.into();
+    let held: Entity<bool> = window.use_keyed_state(ElementId::NamedChild(std::sync::Arc::new(id.clone()), "held".into()), cx, |_, _| false);
+    let fraction = if fraction.is_finite() { fraction.clamp(0., 1.) } else { 0. };
+    let ink = *ink;
+    let hear = std::rc::Rc::new(on_change);
+    div()
+        .id(id)
+        .role(Role::Slider)
+        .aria_label(said)
+        .aria_numeric_value(fraction)
+        .aria_min_numeric_value(0.)
+        .aria_max_numeric_value(1.)
+        .w_full()
+        .min_w(px(40.))
+        .h(px(SLIDER))
+        .when(!able, |made| made.opacity(0.5))
+        .child(
+            canvas(
+                |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
+                move |bounds: Bounds<Pixels>, hitbox, window, _| {
+                    let (left, top, width) = (bounds.left(), bounds.top(), f32::from(bounds.size.width));
+                    let room = (width - SLIDER_KNOB.0).max(0.);
+                    let at = SLIDER_KNOB.0 / 2. + room * fraction as f32;
+                    let middle = top + px(SLIDER_KNOB.1 / 2.);
+                    let track = |from: f32, to: f32| Bounds::new(point(left + px(from), middle - px(3.)), size(px(to - from), px(6.)));
+                    window.paint_quad(fill(track(0., width), ink.fill).corner_radii(px(3.)));
+                    window.paint_quad(fill(track(0., at), if ink.active { ink.accent } else { ink.tertiary }).corner_radii(px(3.)));
+                    if steps > 1 {
+                        for step in 0..steps {
+                            let x = SLIDER_KNOB.0 / 2. + room * step as f32 / (steps - 1) as f32;
+                            let dot = Bounds::new(point(left + px(x - 1.), middle + px(6.)), size(px(2.), px(2.)));
+                            window.paint_quad(fill(dot, ink.tertiary).corner_radii(px(1.)));
+                        }
+                    }
+                    let knob = Bounds::new(point(left + px(at - SLIDER_KNOB.0 / 2.), top), size(px(SLIDER_KNOB.0), px(SLIDER_KNOB.1)));
+                    let shadow = BoxShadow { color: black().opacity(0.18), offset: point(px(0.), px(0.5)), blur_radius: px(4.), spread_radius: px(0.), inset: false };
+                    window.paint_drop_shadows(knob, Corners::all(px(SLIDER_KNOB.1 / 2.)), &[shadow]);
+                    window.paint_quad(fill(knob, white()).corner_radii(px(SLIDER_KNOB.1 / 2.)));
+                    if !able {
+                        return;
+                    }
+                    let under = move |x: Pixels| slider_fraction(f32::from(x - left), width);
+                    let (down, down_hear) = (held.clone(), hear.clone());
+                    window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
+                        if phase.bubble() && event.button == MouseButton::Left && hitbox.is_hovered(window) {
+                            down.update(cx, |held, _| *held = true);
+                            // The press takes the keyboard from nobody.
+                            window.prevent_default();
+                            cx.stop_propagation();
+                            down_hear(under(event.position.x), window, cx);
+                        }
+                    });
+                    let (drag, drag_hear) = (held.clone(), hear.clone());
+                    window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
+                        if phase.bubble() && event.pressed_button == Some(MouseButton::Left) && *drag.read(cx) {
+                            drag_hear(under(event.position.x), window, cx);
+                        }
+                    });
+                    let up = held.clone();
+                    window.on_mouse_event(move |_: &MouseUpEvent, _, _, cx| {
+                        if *up.read(cx) {
+                            up.update(cx, |held, _| *held = false);
+                        }
+                    });
+                },
+            )
+            .size_full(),
+        )
+}
+
+/// The bar of an action whose end is not known (`ProgressView(value: nil)`): `progress`'s track with a band that goes
+/// along it, as wide as the room it is given.
+pub fn progress_sweep(id: impl Into<ElementId>, ink: &Ink) -> Stateful<Div> {
+    let color = if ink.active { ink.accent } else { ink.secondary }.opacity(0.7);
+    div().id(id).role(Role::ProgressIndicator).w_full().min_w(px(20.)).h(px(8.)).rounded_full().overflow_hidden().bg(ink.fill).relative().child(
+        div().absolute().top_0().h_full().w(relative(0.4)).rounded_full().bg(color).with_animation("sweep", Animation::new(std::time::Duration::from_millis(1600)).repeat(), |band, at| {
+            // Both ends stay in the track, so that they stay round.
+            let (from, to) = ((1.4 * at - 0.4).max(0.), (1.4 * at).min(1.));
+            band.left(relative(from)).w(relative((to - from).max(0.)))
+        }),
+    )
+}
+
+/// A ring that fills with what is done (`ProgressView(value:).progressViewStyle(.circular)`, small), `side` points
+/// square (the system's small one: 16). `value`: from 0 to 1.
+pub fn progress_ring(value: f32, side: f32, ink: &Ink) -> Stateful<Div> {
+    let value = value.clamp(0., 1.);
+    // The ends lie over the arc: a clear grey would show twice there.
+    let (track, done) = (ink.fill, if ink.active { ink.accent } else { ink_of(ink.dark, false).secondary });
+    div().id("ring").role(Role::ProgressIndicator).aria_numeric_value(f64::from(value)).aria_min_numeric_value(0.).aria_max_numeric_value(1.).flex_none().size(px(side)).child(
+        canvas(
+            |_, _, _| (),
+            move |bounds: Bounds<Pixels>, _, window, _| {
+                let thick = side * 0.3125;
+                let out = (side - thick) / 2.;
+                let center = bounds.center();
+                // Short lines along the circle, from the top, with the clock.
+                let mut arc = |upto: f32, color: Hsla| {
+                    let parts = (48. * upto).ceil().max(1.) as usize;
+                    let mut path = PathBuilder::stroke(px(thick));
+                    for part in 0..=parts {
+                        let (sin, cos) = (std::f32::consts::TAU * upto * part as f32 / parts as f32).sin_cos();
+                        let to = point(center.x + px(out * sin), center.y - px(out * cos));
+                        if part == 0 { path.move_to(to) } else { path.line_to(to) }
+                    }
+                    if let Ok(path) = path.build() {
+                        window.paint_path(path, color);
+                    }
+                };
+                arc(1., track);
+                if value > 0. {
+                    arc(value, done);
+                    for angle in [0., std::f32::consts::TAU * value] {
+                        let (sin, cos) = angle.sin_cos();
+                        let end = Bounds::centered_at(point(center.x + px(out * sin), center.y - px(out * cos)), size(px(thick), px(thick)));
+                        window.paint_quad(fill(end, done).corner_radii(px(thick / 2.)));
+                    }
+                }
+            },
+        )
+        .size_full(),
+    )
+}
+
+/// The value of a `Picker` in a row of a grouped form: no frame, the words, and the two arrows in a round button. The
+/// press and its menu are the caller's.
+pub fn row_popup(id: impl Into<ElementId>, words: impl Into<SharedString>, able: bool, ink: &Ink) -> Stateful<Div> {
+    let words: SharedString = words.into();
+    let color = if able { ink.label } else { ink.tertiary };
+    h_flex()
+        .id(id)
+        .flex_none()
+        .min_w_0()
+        .h(px(21.5))
+        .gap(px(12.))
+        .pr(px(3.))
+        .role(Role::ComboBox)
+        .aria_label(words.clone())
+        .text_color(color)
+        .child(text(BODY).min_w_0().truncate().child(words))
+        .child(div().flex_none().size(px(20.)).rounded_full().bg(ink.fill).flex().items_center().justify_center().child(symbols::sf(symbols::named("chevron.up.chevron.down"), 10., Weight::Bold, color)))
+}
+
+/// `progress` as wide as the room it is given.
+pub fn progress_across(value: f32, ink: &Ink) -> Stateful<Div> {
+    let value = value.clamp(0., 1.);
+    progress(value, 0., ink).flex_1().w_full().relative().child(div().absolute().top_0().left_0().h_full().w(relative(value)).rounded_full().bg(if ink.active { ink.accent } else { ink.secondary }))
+}
+
+/// The search field of a sidebar (`.searchable` on macOS 26): a capsule 28 high, its fill hardly other than the ground
+/// it stands on, a hairline round it. What is typed in is the caller's.
+pub fn capsule_search_frame(focused: bool, ink: &Ink) -> Div {
+    // Lines, not shadows: a shadow would show through the clear fill.
+    let ring = || div().absolute().top(px(-3.)).left(px(-3.)).right(px(-3.)).bottom(px(-3.)).rounded_full().border_3().border_color(ink.accent.opacity(0.5));
+    h_flex()
+        .relative()
+        .w_full()
+        .h(px(28.))
+        .rounded_full()
+        .bg(if ink.dark { white().opacity(0.1) } else { white().opacity(0.35) })
+        .border(px(0.5))
+        .border_color(if ink.dark { white().opacity(0.16) } else { black().opacity(0.1) })
+        .text_size(px(BODY))
+        .text_color(ink.label)
+        .pl(px(9.))
+        .pr(px(8.))
+        .gap(px(5.))
+        .when(focused, |frame| frame.child(ring()))
+        .child(div().flex_none().child(sf("magnifyingglass", BODY, ink.secondary)))
+}
+
+/// A popover drawn in the window (`.popover(isPresented:arrowEdge:)`), with its arrow at `anchor`, the control it
+/// belongs to (window coordinates): under it, or over it when `above`. It stays inside the window. This is
+/// its card: put the content in it, hear on it what closes it (a press outside, Escape), and give it to
+/// `popover_over`. For the system's own popover see `kept::Popover`.
+pub fn popover_card(id: impl Into<ElementId>, ink: &Ink) -> Stateful<Div> {
+    div()
+        .id(id)
+        .occlude()
+        .rounded(px(12.))
+        .bg(popover_fill(ink))
+        .border_1()
+        .border_color(popover_edge(ink))
+        .shadow_lg()
+        .text_size(px(BODY))
+        .line_height(px(line(BODY)))
+        .text_color(ink.label)
+}
+
+fn popover_fill(ink: &Ink) -> Hsla {
+    rgb(if ink.dark { 0x2C2C2C } else { 0xF4F4F4 }).into()
+}
+
+fn popover_edge(ink: &Ink) -> Hsla {
+    if ink.dark { white().opacity(0.16) } else { black().opacity(0.14) }
+}
+
+/// Puts a `popover_card` at its place over the window, and its arrow.
+pub fn popover_over(anchor: Bounds<Pixels>, above: bool, card: impl IntoElement, ink: &Ink) -> AnyElement {
+    /// How far the card stands from the control: the arrow's height and a little room.
+    const AWAY: f32 = 12.;
+    const ARROW: (f32, f32) = (22., 10.);
+    let (fill, edge) = (popover_fill(ink), popover_edge(ink));
+    let (y, toward) = if above { (anchor.top() - px(AWAY), 1.) } else { (anchor.bottom() + px(AWAY), -1.) };
+    let place = anchored()
+        .position(point(anchor.center().x, y))
+        .anchor(if above { Anchor::BottomCenter } else { Anchor::TopCenter })
+        .snap_to_window_with_margin(px(8.))
+        .child(
+            div().relative().child(card).child(
+                canvas(
+                    |_, _, _| (),
+                    move |bounds: Bounds<Pixels>, _, window, _| {
+                        // Where the control is, but not nearer to a corner than its round takes.
+                        let room = px(12. + ARROW.0 / 2.);
+                        let x = anchor.center().x.max(bounds.left() + room).min(bounds.right() - room);
+                        let base = if above { bounds.bottom() - px(1.) } else { bounds.top() + px(1.) };
+                        let half = px(ARROW.0 / 2.);
+                        let tip = point(x, base + px(toward * ARROW.1));
+                        let mut inside = PathBuilder::fill();
+                        inside.move_to(point(x - half, base));
+                        inside.curve_to(tip, point(x - px(4.), base + px(toward * 1.)));
+                        inside.curve_to(point(x + half, base), point(x + px(4.), base + px(toward * 1.)));
+                        inside.close();
+                        if let Ok(path) = inside.build() {
+                            window.paint_path(path, fill);
+                        }
+                        let mut line = PathBuilder::stroke(px(1.));
+                        line.move_to(point(x - half, base));
+                        line.curve_to(tip, point(x - px(4.), base + px(toward * 1.)));
+                        line.curve_to(point(x + half, base), point(x + px(4.), base + px(toward * 1.)));
+                        if let Ok(path) = line.build() {
+                            window.paint_path(path, edge);
+                        }
+                    },
+                )
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full(),
+            ),
+        );
+    deferred(place).with_priority(2).into_any_element()
 }

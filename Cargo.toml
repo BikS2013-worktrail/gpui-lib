@@ -17,9 +17,9 @@ raw-window-handle = "0.6.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6.5"
-objc2-foundation = { version = "0.3.2", features = ["NSString", "NSDictionary", "NSData", "NSGeometry", "NSArray", "NSRange", "NSObjCRuntime", "NSRunLoop", "NSValue", "NSNotification"] }
+objc2-foundation = { version = "0.3.2", features = ["NSString", "NSDictionary", "NSData", "NSGeometry", "NSArray", "NSRange", "NSObjCRuntime", "NSRunLoop", "NSValue", "NSNotification", "NSURL"] }
 block2 = "0.6.2"
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSImage", "NSImageRep", "NSBitmapImageRep", "NSGraphicsContext", "NSGraphics", "NSColor", "NSColorSpace", "NSFontDescriptor", "NSResponder", "NSView", "NSControl", "NSCell", "NSActionCell", "NSButtonCell", "NSMenu", "NSMenuItem", "NSMenuItemCell", "NSPopUpButtonCell", "NSAppearance", "NSBox", "NSEvent", "NSFont", "NSPopover", "NSText", "NSTextField", "NSViewController", "NSWindow", "objc2-core-foundation"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSImage", "NSImageRep", "NSBitmapImageRep", "NSGraphicsContext", "NSGraphics", "NSColor", "NSColorSpace", "NSFontDescriptor", "NSResponder", "NSView", "NSControl", "NSCell", "NSActionCell", "NSButtonCell", "NSMenu", "NSMenuItem", "NSMenuItemCell", "NSPopUpButtonCell", "NSAlert", "NSAppearance", "NSBox", "NSButton", "NSEvent", "NSFont", "NSOpenPanel", "NSPanel", "NSPopover", "NSSavePanel", "NSText", "NSTextField", "NSViewController", "NSWindow", "objc2-core-foundation"] }
 
 [features]
 # What a test of an application needs of this library (`testing`): turns on the kit's own test support.

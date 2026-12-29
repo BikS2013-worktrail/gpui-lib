@@ -275,3 +275,76 @@ fn the_controls_added_for_the_screens_are_drawn_at_their_sizes(cx: &mut TestAppC
     })
     .unwrap();
 }
+
+/// The controls that came from untype studio 2 (2026-12-29).
+struct Added {
+    heard: Vec<String>,
+}
+
+impl Render for Added {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let ink = sheet::ink_of(false, true).clear();
+        let page = cx.entity();
+        let slider = sheet::slider("a-slider", 0.25, 21, true, "Strength", &ink, move |to, _, cx| page.update(cx, |page, _| page.heard.push(format!("slider {to:.2}"))), window, cx);
+        let page = cx.entity();
+        let unable = sheet::slider("a-unable", 0.5, 0, false, "Delay", &ink, move |_, _, cx| page.update(cx, |page, _| page.heard.push("unable".into())), window, cx);
+        let (track, parts) = sheet::symbol_segments("a-tabs", &[("scissors", "Cut".into()), ("info.circle", "Info".into())], Some(1), true, &ink);
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .items_start()
+            .child(div().w(px(220.)).child(slider.test_support()))
+            .child(div().w(px(220.)).child(unable.test_support()))
+            .child(sheet::mini_switch("a-mini", true, true, "Sync", &ink).test_support())
+            .child(track.id("a-track").test_support().children(parts))
+            .child(div().w(px(120.)).flex().child(sheet::progress_across(0.5, &ink).id("a-bar").test_support()))
+            .child(div().w(px(120.)).child(sheet::progress_sweep("a-sweep", &ink).test_support()))
+            .child(sheet::progress_ring(0.6, 16., &ink).id("a-ring").test_support())
+            .child(sheet::turning_of("a-turning", 32., &ink, window, cx).test_support())
+            .child(sheet::row_popup("a-row", "OpenAI", true, &ink).test_support())
+            .child(div().w(px(200.)).child(sheet::capsule_search_frame(false, &ink).id("a-search").test_support()))
+    }
+}
+
+#[gpui_kit::test]
+fn the_controls_added_for_untype_studio_are_drawn_at_their_sizes_and_are_heard(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        looks::init(cx);
+    });
+    let mut page = None;
+    let window = cx.open_window(size(px(600.), px(700.)), |window, cx| {
+        let view = cx.new(|_| Added { heard: Vec::new() });
+        page = Some(view.clone());
+        Root::new(view, window, cx)
+    });
+    let page = page.unwrap();
+    cx.update_window(window.into(), |_, window, cx| {
+        window.render_frame(cx);
+        assert_eq!(sized(window, "a-slider"), (220., sheet::SLIDER));
+        assert_eq!(sized(window, "a-mini"), sheet::MINI_SWITCH);
+        assert_eq!(says(window, "a-mini"), format!("{:?}", Some("Sync")));
+        assert_eq!(sized(window, "a-track"), (2. * sheet::SYMBOL_SEGMENT, 24.));
+        assert_eq!(sized(window, "a-bar"), (120., 8.));
+        assert_eq!(sized(window, "a-sweep"), (120., 8.));
+        assert_eq!(sized(window, "a-ring"), (16., 16.));
+        assert_eq!(sized(window, "a-turning"), (32., 32.));
+        assert_eq!(sized(window, "a-row").1, 21.5);
+        assert_eq!(sized(window, "a-search"), (200., 28.));
+        // The middle of the track is the middle of the range; a slider that is not able hears nothing.
+        window.click("a-slider", cx);
+        window.click("a-unable", cx);
+    })
+    .unwrap();
+    cx.update(|cx| assert_eq!(page.read(cx).heard, ["slider 0.50"]));
+}
+
+#[test]
+fn a_sliders_ends_are_half_a_knob_inside_the_track() {
+    assert_eq!(sheet::slider_fraction(0., 220.), 0.);
+    assert_eq!(sheet::slider_fraction(10., 220.), 0.);
+    assert_eq!(sheet::slider_fraction(110., 220.), 0.5);
+    assert_eq!(sheet::slider_fraction(210., 220.), 1.);
+    assert_eq!(sheet::slider_fraction(400., 220.), 1.);
+}
