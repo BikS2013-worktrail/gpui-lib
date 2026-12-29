@@ -2,6 +2,7 @@
 name = "gpui-lib"
 version = "0.1.0"
 edition = "2024"
+license = "MIT"
 publish = false
 description = "Controls and pieces of a macOS-looking application drawn with GPUI, shared by the applications of ~/worktrail."
 

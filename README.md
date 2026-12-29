@@ -62,3 +62,7 @@ control) names the target folder, `~/Library/Caches/gpui-lib/target`. Run cargo 
 - `GPUI_LIB_ON_SCREEN=1 cargo test --test on_screen`: the selectable text and the popover in a real window, for about three
   seconds; without the variable it says that it was skipped.
 - `cargo run --example gallery`: a window with every piece, for looking at them.
+
+## Licence
+
+MIT (`LICENSE`).
