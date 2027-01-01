@@ -238,23 +238,36 @@ impl OpenPanel {
     }
 }
 
-/// `NSWorkspace.shared.activateFileViewerSelecting([url])`: Show in Finder.
-pub fn show_in_finder(path: &Path) {
+/// Does `work` on the main thread once the callback that asks for it has returned. What `NSWorkspace` does can turn
+/// the run loop while it waits for the system; inside a click GPUI is borrowed, and a timer of its own that falls due
+/// there borrows it again: a panic that ends the application. Can be asked for from any thread.
+pub fn after_callback(work: impl Fn() + Send + 'static) {
+    let block = block2::RcBlock::new(work);
     unsafe {
+        let queue: Retained<AnyObject> = msg_send![objc2::class!(NSOperationQueue), mainQueue];
+        let _: () = msg_send![&*queue, addOperationWithBlock: &*block];
+    }
+}
+
+/// `NSWorkspace.shared.activateFileViewerSelecting([url])`: Show in Finder, after the callback that asks for it.
+pub fn show_in_finder(path: &Path) {
+    let path = path.to_path_buf();
+    after_callback(move || unsafe {
         let workspace: Retained<AnyObject> = msg_send![objc2::class!(NSWorkspace), sharedWorkspace];
         let url = NSURL::fileURLWithPath(&ns_string(&path.to_string_lossy()));
         let urls = NSArray::from_retained_slice(&[url]);
         let _: () = msg_send![&*workspace, activateFileViewerSelectingURLs: &*urls];
-    }
+    });
 }
 
-/// `NSWorkspace.shared.open(url)` for a file or folder.
-pub fn open_path(path: &Path) -> bool {
-    unsafe {
+/// `NSWorkspace.shared.open(url)` for a file or folder, after the callback that asks for it.
+pub fn open_path(path: &Path) {
+    let path = path.to_path_buf();
+    after_callback(move || unsafe {
         let workspace: Retained<AnyObject> = msg_send![objc2::class!(NSWorkspace), sharedWorkspace];
         let url = NSURL::fileURLWithPath(&ns_string(&path.to_string_lossy()));
-        msg_send![&*workspace, openURL: &*url]
-    }
+        let _: bool = msg_send![&*workspace, openURL: &*url];
+    });
 }
 
 /// `NSPasteboard.general.clearContents(); setString(text, forType: .string)`.

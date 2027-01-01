@@ -16,7 +16,7 @@ Controls and pieces of a macOS-looking application drawn with GPUI (gpui-kit), s
 | `source_list` | A sidebar's list: sections, one or several rows selected (click, command, shift, arrows, command-A), delete, double click, menu of the right button (`SidebarList`, `ListState`); what a row shows is the caller's |
 | `borderless` | A button of any content without a frame (`borderless`: secondary, darker while held, paler when it is off), and a pop-up of words and arrows alone (`BorderlessPicker`) |
 | `scroll_area`, `legacy_scroller` | A scroll view with the scroller the system prefers, over the content or beside it; the one beside a long list |
-| `panels` | The system's alert (`Alert`, as a sheet or modal) and open panel (`OpenPanel`), "Show in Finder", opening a file, the pasteboard. macOS only |
+| `panels` | The system's alert (`Alert`, as a sheet or modal) and open panel (`OpenPanel`), "Show in Finder" and opening a file (both after the callback that asks for them: `after_callback`), the pasteboard. macOS only |
 | `toolbar` | The system's unified `NSToolbar` on a GPUI window, its buttons sending GPUI actions (`install_toolbar`). macOS only |
 | `appkit` | The calls of AppKit under them: GPUI's `NSView`, a rectangle in its coordinates, a call that runs also while a menu is open; the `NSWindow` of a window (`ns_window`), an AppKit view in one (`native_view`), a window without a ground (`open_clear_window`), windows that never take the keyboard (`restrict`, `never_key_with_key_look`). macOS only |
 | `sheet` | The look of macOS 26, in a sheet: the sheet's card and the alert's (`sheet`, `alert`, `alert_side`, `over`, `shade`), push buttons (`button`, `small_button`, `answer`), `field`, `editor`, `checkbox`, `popup`, `segmented`, a list with its rows, section headers and scroll bar, the empty and the reading states; its colours (`Ink`, by whether the window is the key one) and SwiftUI's text sizes (`text`, `line`) |
@@ -59,7 +59,7 @@ control) names the target folder, `~/Library/Caches/gpui-lib/target`. Run cargo 
 
 - `cargo build && cargo test`: 30 tests on 2026-12-29 (`tests/lists.rs`, 2: the lists, the popover, the borderless button; 5 beside `source_list.rs`, `scroll_area.rs` and `legacy_scroller.rs`; `tests/kept.rs`, 5, and 2 beside `kept/fields.rs`: the kept controls; `tests/pieces.rs`, 6: the pieces drawn in a window without a screen;
   `tests/controls.rs`, 10: the controls, their sizes and what they hear).
-- `GPUI_LIB_ON_SCREEN=1 cargo test --test on_screen`: the selectable text and the popover in a real window, for about three
+- `GPUI_LIB_ON_SCREEN=1 cargo test --test on_screen`: the selectable text, the popover and `panels::after_callback` in a real window, for about four
   seconds; without the variable it says that it was skipped.
 - `cargo run --example gallery`: a window with every piece, for looking at them.
 

@@ -2,6 +2,13 @@
 
 ## Pending
 
+- **"Show in Finder" and opening a file could end an application; corrected here on 2027-01-02.** `panels::show_in_finder` and `open_path`
+  called `NSWorkspace` inside the click, while GPUI is borrowed; the system turns the run loop there, and a timer of GPUI (the
+  blinking cursor) borrowed it again: "RefCell already borrowed", abort (seen in rs-agent-1-ui on 2027-01-01). Both now wait for
+  the callback to return (`panels::after_callback`, the main operation queue); `open_path` gives no answer any more, which nobody read.
+  `tests/on_screen.rs` shows the fault the old way (`GPUI_LIB_INSIDE=1`) and its absence. Trail's own
+  copy of the call (`Trail/app/src/trash.rs`, `mac::reveal`) goes through `after_callback` too.
+
 - **What untype studio 2 needed and the library lacked** (2026-12-29, the user's request that missing controls be added
   here, for every application): in `controls` the slider, the mini switch, a segmented control of symbols, a form row's
   pop-up, progress across a row / without an end / as a ring, a spinner of any size, a sidebar's search capsule and a

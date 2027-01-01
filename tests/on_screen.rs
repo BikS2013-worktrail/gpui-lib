@@ -6,12 +6,17 @@
 mod mac {
     use std::cell::{Cell, RefCell};
     use std::rc::Rc;
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::Duration;
 
     use gpui_kit::base::Root;
     use gpui_kit::*;
     use gpui_lib::appkit::{ns_view, ns_window};
     use gpui_lib::kept::{NativeText, Popover, native_selectable_text};
+    use gpui_lib::panels::after_callback;
+    use objc2::rc::Retained;
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
     use objc2_app_kit::NSFont;
 
     struct Page(NativeText);
@@ -53,7 +58,56 @@ mod mac {
         cx.background_executor().timer(Duration::from_millis(400)).await;
     }
 
+    /// Turns the run loop as a call of the system can, longer than the timer of the test takes.
+    fn turn_the_run_loop() {
+        unsafe {
+            let until: Retained<AnyObject> = msg_send![class!(NSDate), dateWithTimeIntervalSinceNow: 0.3f64];
+            let run_loop: Retained<AnyObject> = msg_send![class!(NSRunLoop), currentRunLoop];
+            let _: () = msg_send![&*run_loop, runUntilDate: &*until];
+        }
+    }
+
+    /// What `show_in_finder` and `open_path` stand on. `GPUI_LIB_INSIDE=1` does the work inside the callback instead, as
+    /// they did before 2027-01-02: the program then ends with "already borrowed".
+    async fn check_after_callback(cx: &mut AsyncApp) {
+        static DONE: AtomicBool = AtomicBool::new(false);
+        let work = || {
+            turn_the_run_loop();
+            DONE.store(true, Ordering::SeqCst);
+        };
+        let ticks = Rc::new(Cell::new(0));
+        let counted = ticks.clone();
+        cx.update(|cx| {
+            cx.spawn(async move |cx| {
+                cx.background_executor().timer(Duration::from_millis(50)).await;
+                cx.update(|_| counted.set(counted.get() + 1));
+            })
+            .detach();
+        });
+        // As a click comes: from the run loop itself. A task like this one stands in the main queue, which is not turned
+        // again inside itself, so the fault would not show.
+        let app = cx.clone();
+        let click = block2::RcBlock::new(move || {
+            app.update(|_| {
+                if std::env::var_os("GPUI_LIB_INSIDE").is_some() {
+                    work();
+                } else {
+                    after_callback(work);
+                    assert!(!DONE.load(Ordering::SeqCst), "not inside the callback");
+                }
+            })
+        });
+        unsafe {
+            let run_loop: Retained<AnyObject> = msg_send![class!(NSRunLoop), mainRunLoop];
+            let _: () = msg_send![&*run_loop, performBlock: &*click];
+        }
+        wait(cx).await;
+        wait(cx).await;
+        assert!(DONE.load(Ordering::SeqCst) && ticks.get() == 1);
+    }
+
     async fn check(cx: &mut AsyncApp) {
+        check_after_callback(cx).await;
         let options = WindowOptions { window_bounds: Some(WindowBounds::Windowed(Bounds::new(point(px(60.), px(60.)), size(px(300.), px(200.))))), focus: false, ..Default::default() };
         let (page, made) = (Rc::new(RefCell::new(None)), Rc::new(Cell::new((0., 0.))));
         let (built, heights) = (page.clone(), made.clone());
